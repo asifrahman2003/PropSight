@@ -30,6 +30,50 @@ export type MarketData = {
   geo: MarketGeo
   metrics: MarketMetrics
   trend: TrendPoint[]
+  search?: MarketSearchMatch
+}
+
+export type MarketSearchMatch = {
+  matchedFields: string[]
+  primaryMatch: string
+  score: number
+}
+
+export type MarketSearchSuggestion = {
+  marketId: string
+  label: string
+  matchedFields: string[]
+  score: number
+}
+
+export type MarketsMetadata = {
+  query: string
+  count: number
+  totalMatches: number
+  totalMarkets: number
+  limit: number | null
+  hasMore: boolean
+  matchedFields: string[]
+  suggestions: MarketSearchSuggestion[]
+  availableFilters: {
+    regionTypes: string[]
+    metricLayers: string[]
+  }
+}
+
+export type ForecastPoint = TrendPoint & {
+  forecast: true
+}
+
+export type MarketForecast = {
+  marketId: string
+  method: string
+  horizonMonths: number
+  generatedFrom: {
+    startMonth: string
+    endMonth: string
+  } | null
+  projection: ForecastPoint[]
 }
 
 export type InsightTone = 'positive' | 'caution' | 'neutral'

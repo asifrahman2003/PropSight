@@ -108,6 +108,21 @@ button:disabled {
     transform 180ms ease;
 }
 
+.propsight-leaflet-marker--positive {
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18);
+}
+
+.propsight-leaflet-marker--neutral {
+  background: #ededed;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.16);
+}
+
+.propsight-leaflet-marker--caution {
+  background: #f59e0b;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.2);
+}
+
 .propsight-leaflet-marker:hover {
   background: #f5a623;
   transform: scale(1.08);

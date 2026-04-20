@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { useAnimationSettings } from '../../context/animation'
 import type { TrendPoint } from '../../types/market'
 import { currency, percent } from '../../utils/formatters'
 
@@ -27,6 +28,8 @@ const tooltipStyle = {
 }
 
 export const MarketTrendChart = ({ data }: MarketTrendChartProps) => {
+  const motion = useAnimationSettings()
+
   return (
     <article className="border border-white/10 bg-black p-4 md:p-5">
       <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
@@ -77,6 +80,9 @@ export const MarketTrendChart = ({ data }: MarketTrendChartProps) => {
               stroke="#e4e4e7"
               strokeWidth={2}
               dot={false}
+              isAnimationActive={!motion.reducedMotion}
+              animationDuration={motion.durations.chartDraw}
+              animationEasing={motion.easings.chart}
               activeDot={{ r: 4, fill: '#e4e4e7', strokeWidth: 0 }}
             />
             <Line
@@ -87,6 +93,10 @@ export const MarketTrendChart = ({ data }: MarketTrendChartProps) => {
               stroke="#f59e0b"
               strokeWidth={2}
               dot={false}
+              isAnimationActive={!motion.reducedMotion}
+              animationBegin={120}
+              animationDuration={motion.durations.chartDraw}
+              animationEasing={motion.easings.chart}
               activeDot={{ r: 4, fill: '#f59e0b', strokeWidth: 0 }}
             />
           </LineChart>
@@ -101,6 +111,8 @@ type PressureChartProps = {
 }
 
 export const MarketPressureChart = ({ data }: PressureChartProps) => {
+  const motion = useAnimationSettings()
+
   return (
     <article className="border border-white/10 bg-black p-4 md:p-5">
       <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
@@ -154,6 +166,9 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
               stroke="#e4e4e7"
               strokeWidth={2}
               dot={false}
+              isAnimationActive={!motion.reducedMotion}
+              animationDuration={motion.durations.chartDraw}
+              animationEasing={motion.easings.chart}
               activeDot={{ r: 4, fill: '#e4e4e7', strokeWidth: 0 }}
             />
             <Line
@@ -164,6 +179,10 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
               stroke="#818cf8"
               strokeWidth={2}
               dot={false}
+              isAnimationActive={!motion.reducedMotion}
+              animationBegin={120}
+              animationDuration={motion.durations.chartDraw}
+              animationEasing={motion.easings.chart}
               activeDot={{ r: 4, fill: '#818cf8', strokeWidth: 0 }}
             />
           </LineChart>

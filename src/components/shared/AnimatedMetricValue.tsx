@@ -1,6 +1,6 @@
 import { animate } from 'animejs'
 import { useEffect, useRef, useState } from 'react'
-import { prefersReducedMotion } from '../../utils/motion'
+import { useAnimationSettings } from '../../context/animation'
 
 type AnimatedMetricValueProps = {
   value: number
@@ -11,13 +11,14 @@ export const AnimatedMetricValue = ({
   value,
   formatter,
 }: AnimatedMetricValueProps) => {
+  const motion = useAnimationSettings()
   const previousValueRef = useRef(value)
   const animatedStateRef = useRef({ value })
   const [displayValue, setDisplayValue] = useState(() => formatter(value))
 
   useEffect(() => {
     const runAnimation = () => {
-      if (prefersReducedMotion()) {
+      if (motion.reducedMotion) {
         previousValueRef.current = value
         animatedStateRef.current.value = value
         setDisplayValue(formatter(value))
@@ -26,10 +27,10 @@ export const AnimatedMetricValue = ({
 
       animatedStateRef.current.value = previousValueRef.current
 
-      const animation = animate(animatedStateRef.current, {
+      const runningAnimation = animate(animatedStateRef.current, {
         value,
-        duration: 720,
-        ease: 'out(3)',
+        duration: motion.durations.metric,
+        ease: motion.easings.standard,
         onUpdate: () => {
           setDisplayValue(formatter(animatedStateRef.current.value))
         },
@@ -40,12 +41,12 @@ export const AnimatedMetricValue = ({
       })
 
       return () => {
-        animation.revert()
+        runningAnimation.revert()
       }
     }
 
     return runAnimation()
-  }, [formatter, value])
+  }, [motion, formatter, value])
 
   return <>{displayValue}</>
 }

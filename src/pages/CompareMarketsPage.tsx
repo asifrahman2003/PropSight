@@ -4,10 +4,10 @@ import { useRef } from 'react'
 import { ComparisonBarChart } from '../components/charts/ComparisonBarChart'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
+import { useAnimationSettings } from '../context/animation'
 import { marketsApi } from '../services/marketsApi'
 import type { MarketData } from '../types/market'
 import { currency, percent } from '../utils/formatters'
-import { prefersReducedMotion } from '../utils/motion'
 
 const MAX_SELECTION = 4
 
@@ -23,6 +23,7 @@ export const CompareMarketsPage = () => {
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const tableBodyRef = useRef<HTMLTableSectionElement | null>(null)
+  const motion = useAnimationSettings()
 
   useEffect(() => {
     let cancelled = false
@@ -105,7 +106,7 @@ export const CompareMarketsPage = () => {
 
   useEffect(() => {
     const runRowAnimation = () => {
-      if (!tableBodyRef.current || prefersReducedMotion()) {
+      if (!tableBodyRef.current || motion.reducedMotion) {
         return
       }
 
@@ -114,9 +115,9 @@ export const CompareMarketsPage = () => {
       const animation = animate(rows, {
         opacity: [0, 1],
         translateY: [8, 0],
-        duration: 360,
-        delay: stagger(45),
-        ease: 'out(3)',
+        duration: motion.durations.reveal,
+        delay: stagger(motion.stagger.tight),
+        ease: motion.easings.standard,
       })
 
       return () => {
@@ -125,7 +126,7 @@ export const CompareMarketsPage = () => {
     }
 
     return runRowAnimation()
-  }, [selectedMarkets])
+  }, [motion, selectedMarkets])
 
   const toggleSelected = (marketId: string) => {
     setSelectedMarketIds((currentState) => {

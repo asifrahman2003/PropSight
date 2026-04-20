@@ -27,7 +27,7 @@ const tooltipStyle = {
 
 const legendStyle = { fontSize: 11, color: '#71717a' }
 
-const pctFormatter = (v: number) => `${v.toFixed(1)}%`
+const pctFormatter = (value: unknown) => `${Number(value ?? 0).toFixed(1)}%`
 
 function ChartPanel({
   title,
@@ -67,7 +67,7 @@ export const ComparisonBarChart = ({ markets }: ComparisonBarChartProps) => {
             <Tooltip
               contentStyle={tooltipStyle}
               labelStyle={{ color: '#71717a', marginBottom: 4 }}
-              formatter={(v: number) => `${v.toFixed(1)}%`}
+              formatter={pctFormatter}
               cursor={{ fill: 'rgba(255,255,255,0.03)' }}
             />
             <Legend wrapperStyle={legendStyle} />
@@ -86,7 +86,7 @@ export const ComparisonBarChart = ({ markets }: ComparisonBarChartProps) => {
             <Tooltip
               contentStyle={tooltipStyle}
               labelStyle={{ color: '#71717a', marginBottom: 4 }}
-              formatter={(v: number) => `${v.toFixed(1)}%`}
+              formatter={pctFormatter}
               cursor={{ fill: 'rgba(255,255,255,0.03)' }}
             />
             <Legend wrapperStyle={legendStyle} />

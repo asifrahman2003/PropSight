@@ -1,7 +1,7 @@
 import { animate } from 'animejs'
 import { useEffect, useRef } from 'react'
+import { useAnimationSettings } from '../../context/animation'
 import { AnimatedMetricValue } from '../shared/AnimatedMetricValue'
-import { prefersReducedMotion } from '../../utils/motion'
 
 type MetricCardProps = {
   label: string
@@ -18,6 +18,7 @@ export const MetricCard = ({
   animatedValue,
   formatAnimatedValue,
 }: MetricCardProps) => {
+  const motion = useAnimationSettings()
   const cardRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export const MetricCard = ({
       if (
         !cardRef.current ||
         typeof animatedValue !== 'number' ||
-        prefersReducedMotion()
+        motion.reducedMotion
       ) {
         return
       }
@@ -33,8 +34,8 @@ export const MetricCard = ({
       const animation = animate(cardRef.current, {
         scale: [0.985, 1],
         borderColor: ['rgba(255,255,255,0.24)', 'rgba(255,255,255,0.1)'],
-        duration: 420,
-        ease: 'out(3)',
+        duration: motion.durations.reveal,
+        ease: motion.easings.standard,
       })
 
       return () => {
@@ -43,7 +44,7 @@ export const MetricCard = ({
     }
 
     return runCardAnimation()
-  }, [animatedValue])
+  }, [animatedValue, motion])
 
   const canAnimate =
     typeof animatedValue === 'number' && formatAnimatedValue !== undefined

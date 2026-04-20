@@ -1,4 +1,4 @@
-import { animate, stagger } from 'animejs'
+import { animate, stagger, type JSAnimation } from 'animejs'
 import {
   ArrowRight,
   Building2,
@@ -14,10 +14,10 @@ import { MarketCard } from '../components/market/MarketCard'
 import { MarketSearch } from '../components/market/MarketSearch'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
+import { useAnimationSettings } from '../context/animation'
 import { useWatchlist } from '../context/watchlist'
 import { marketsApi } from '../services/marketsApi'
 import type { MarketData } from '../types/market'
-import { prefersReducedMotion } from '../utils/motion'
 
 const featureCards = [
   {
@@ -63,12 +63,13 @@ export const LandingPage = () => {
   const heroRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { isSaved, toggleSavedMarket } = useWatchlist()
+  const animation = useAnimationSettings()
 
   useEffect(() => {
     const el = heroRef.current
     if (!el) return
 
-    if (prefersReducedMotion()) {
+    if (animation.reducedMotion) {
       el.querySelectorAll<HTMLElement>('.ha').forEach((node) => {
         node.style.opacity = '1'
         node.style.transform = 'none'
@@ -76,45 +77,56 @@ export const LandingPage = () => {
       return
     }
 
-    animate(el.querySelector('.ha-eyebrow'), {
+    const animations: JSAnimation[] = []
+    const eyebrow = el.querySelector<HTMLElement>('.ha-eyebrow')
+    const words = el.querySelectorAll<HTMLElement>('.ha-word')
+    const subtitle = el.querySelector<HTMLElement>('.ha-sub')
+    const search = el.querySelector<HTMLElement>('.ha-search')
+    const badges = el.querySelector<HTMLElement>('.ha-badges')
+
+    if (eyebrow) animations.push(animate(eyebrow, {
       opacity: [0, 1],
       translateY: [10, 0],
-      duration: 420,
-      ease: 'out(3)',
-    })
+      duration: animation.durations.reveal,
+      ease: animation.easings.standard,
+    }))
 
-    animate(el.querySelectorAll('.ha-word'), {
+    if (words.length) animations.push(animate(words, {
       opacity: [0, 1],
       translateY: [32, 0],
-      duration: 680,
-      ease: 'out(4)',
-      delay: stagger(75, { start: 60 }),
-    })
+      duration: animation.durations.marker,
+      ease: animation.easings.emphasis,
+      delay: stagger(animation.stagger.normal, { start: 60 }),
+    }))
 
-    animate(el.querySelector('.ha-sub'), {
+    if (subtitle) animations.push(animate(subtitle, {
       opacity: [0, 1],
       translateY: [12, 0],
-      duration: 480,
-      ease: 'out(3)',
+      duration: animation.durations.reveal,
+      ease: animation.easings.standard,
       delay: 380,
-    })
+    }))
 
-    animate(el.querySelector('.ha-search'), {
+    if (search) animations.push(animate(search, {
       opacity: [0, 1],
       translateY: [10, 0],
-      duration: 420,
-      ease: 'out(3)',
+      duration: animation.durations.reveal,
+      ease: animation.easings.standard,
       delay: 530,
-    })
+    }))
 
-    animate(el.querySelector('.ha-badges'), {
+    if (badges) animations.push(animate(badges, {
       opacity: [0, 1],
       translateY: [8, 0],
-      duration: 400,
-      ease: 'out(2)',
+      duration: animation.durations.reveal,
+      ease: animation.easings.soft,
       delay: 650,
-    })
-  }, [])
+    }))
+
+    return () => {
+      animations.forEach((runningAnimation) => runningAnimation.revert())
+    }
+  }, [animation])
 
   useEffect(() => {
     let cancelled = false

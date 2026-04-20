@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import csv
+import re
+from pathlib import Path
+
+from ingestion.models import IngestionResult, SourceObservation
+
+
+DATE_COLUMN_PATTERN = re.compile(r"^\d{4}-\d{2}(-\d{2})?$")
+
+
+def parse_zillow_csv(
+    csv_path: Path,
+    metric: str,
+    region_type: str = "market",
+    limit_rows: int | None = None,
+) -> tuple[list[SourceObservation], IngestionResult]:
+    observations: list[SourceObservation] = []
+    regions: set[str] = set()
+    notes: list[str] = []
+
+    with csv_path.open(newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+
+        if not reader.fieldnames:
+            raise ValueError(f"No headers found in {csv_path}")
+
+        date_columns = [
+            column for column in reader.fieldnames if DATE_COLUMN_PATTERN.match(column)
+        ]
+
+        if not date_columns:
+            raise ValueError(
+                "No date columns found. Expected Zillow-style columns like 2024-01-31."
+            )
+
+        for row_index, row in enumerate(reader):
+            if limit_rows is not None and row_index >= limit_rows:
+                notes.append(f"Stopped after {limit_rows} rows by request.")
+                break
+
+            region_name = first_value(row, ["RegionName", "Region", "City"])
+            state = first_value(row, ["StateName", "State", "StateCode"])
+            row_region_type = first_value(row, ["RegionType"]) or region_type
+            region_id = first_value(row, ["RegionID", "RegionId", "RegionUID"])
+
+            if not region_name:
+                notes.append(f"Skipped row {row_index + 1}: missing region name.")
+                continue
+
+            if not region_id:
+                region_id = f"{row_region_type}:{state}:{region_name}".lower()
+
+            regions.add(region_id)
+
+            for date_column in date_columns:
+                value = parse_number(row.get(date_column, ""))
+
+                if value is None:
+                    continue
+
+                observations.append(
+                    SourceObservation(
+                        source="zillow",
+                        metric=metric,
+                        region_id=region_id,
+                        region_name=region_name,
+                        region_type=row_region_type,
+                        state=state,
+                        date=normalize_date(date_column),
+                        value=value,
+                    )
+                )
+
+    return observations, IngestionResult(
+        source="zillow",
+        metric=metric,
+        observations=len(observations),
+        regions=len(regions),
+        notes=notes,
+    )
+
+
+def first_value(row: dict[str, str], candidates: list[str]) -> str:
+    for candidate in candidates:
+        value = row.get(candidate)
+
+        if value:
+            return value.strip()
+
+    return ""
+
+
+def parse_number(value: str | None) -> float | None:
+    if value is None:
+        return None
+
+    normalized = value.strip().replace(",", "").replace("$", "")
+
+    if not normalized:
+        return None
+
+    try:
+        return float(normalized)
+    except ValueError:
+        return None
+
+
+def normalize_date(value: str) -> str:
+    return value if len(value) == 10 else f"{value}-01"

@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import { PageLoader } from './components/shared/PageLoader'
+import { AnimationProvider } from './context/AnimationProvider'
 import { WatchlistProvider } from './context/WatchlistContext'
 
 const LandingPage = lazy(() =>
@@ -37,6 +38,26 @@ const SavedMarketsDashboardPage = lazy(() =>
 const MarketMapPage = lazy(() =>
   import('./pages/MarketMapPage').then((module) => ({
     default: module.MarketMapPage,
+  })),
+)
+const DataSourcesPage = lazy(() =>
+  import('./pages/DataSourcesPage').then((module) => ({
+    default: module.DataSourcesPage,
+  })),
+)
+const MethodologyPage = lazy(() =>
+  import('./pages/MethodologyPage').then((module) => ({
+    default: module.MethodologyPage,
+  })),
+)
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/PrivacyPolicyPage').then((module) => ({
+    default: module.PrivacyPolicyPage,
+  })),
+)
+const TermsOfServicePage = lazy(() =>
+  import('./pages/TermsOfServicePage').then((module) => ({
+    default: module.TermsOfServicePage,
   })),
 )
 const NotFoundPage = lazy(() =>
@@ -83,6 +104,22 @@ const router = createBrowserRouter([
         element: withSuspense(<SavedMarketsDashboardPage />),
       },
       {
+        path: 'data-sources',
+        element: withSuspense(<DataSourcesPage />),
+      },
+      {
+        path: 'methodology',
+        element: withSuspense(<MethodologyPage />),
+      },
+      {
+        path: 'privacy',
+        element: withSuspense(<PrivacyPolicyPage />),
+      },
+      {
+        path: 'terms',
+        element: withSuspense(<TermsOfServicePage />),
+      },
+      {
         path: '*',
         element: withSuspense(<NotFoundPage />),
       },
@@ -92,9 +129,11 @@ const router = createBrowserRouter([
 
 function App() {
   return (
-    <WatchlistProvider>
-      <RouterProvider router={router} />
-    </WatchlistProvider>
+    <AnimationProvider>
+      <WatchlistProvider>
+        <RouterProvider router={router} />
+      </WatchlistProvider>
+    </AnimationProvider>
   )
 }
 

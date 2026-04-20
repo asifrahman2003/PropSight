@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MarketCard } from '../components/market/MarketCard'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
@@ -7,7 +7,12 @@ import { marketsApi } from '../services/marketsApi'
 import type { MarketData } from '../types/market'
 
 export const SavedMarketsDashboardPage = () => {
-  const { savedMarketIds, isSaved, toggleSavedMarket } = useWatchlist()
+  const {
+    isSaved,
+    toggleSavedMarket,
+    savedMarketsError,
+    reloadSavedMarkets,
+  } = useWatchlist()
   const [markets, setMarkets] = useState<MarketData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -21,10 +26,10 @@ export const SavedMarketsDashboardPage = () => {
       setError(null)
 
       try {
-        const { markets: nextMarkets } = await marketsApi.listMarkets()
+        const { markets: nextMarkets } = await marketsApi.getSavedMarkets()
 
         if (!cancelled) {
-          setMarkets(nextMarkets)
+          setMarkets(nextMarkets ?? [])
         }
       } catch (requestError) {
         if (!cancelled) {
@@ -48,11 +53,6 @@ export const SavedMarketsDashboardPage = () => {
     }
   }, [reloadKey])
 
-  const savedMarkets = useMemo(
-    () => markets.filter((market) => savedMarketIds.includes(market.id)),
-    [markets, savedMarketIds],
-  )
-
   return (
     <div className="space-y-7">
       <SectionHeading
@@ -65,25 +65,35 @@ export const SavedMarketsDashboardPage = () => {
 
       {error ? (
         <ErrorState
-          message={error}
-          onRetry={() => setReloadKey((currentKey) => currentKey + 1)}
+          message={savedMarketsError ?? error}
+          onRetry={() => {
+            reloadSavedMarkets()
+            setReloadKey((currentKey) => currentKey + 1)
+          }}
         />
       ) : null}
 
-      {!loading && !error && savedMarkets.length === 0 ? (
+      {!loading && !error && markets.length === 0 ? (
         <div className="rounded-[8px] border border-dashed border-white/20 bg-black p-10 text-center text-sm text-zinc-400">
           You have no saved markets yet. Add cities from Explore or Market Details.
         </div>
       ) : null}
 
-      {!loading && !error && savedMarkets.length > 0 ? (
+      {!loading && !error && markets.length > 0 ? (
         <div className="grid border-t border-l border-white/10 md:grid-cols-2">
-          {savedMarkets.map((market) => (
+          {markets.map((market) => (
             <div key={market.id} className="border-r border-b border-white/10 p-4">
               <MarketCard
                 market={market}
                 saved={isSaved(market.id)}
-                onToggleSaved={toggleSavedMarket}
+                onToggleSaved={(marketId) => {
+                  toggleSavedMarket(marketId)
+                  setMarkets((currentMarkets) =>
+                    currentMarkets.filter(
+                      (currentMarket) => currentMarket.id !== marketId,
+                    ),
+                  )
+                }}
               />
             </div>
           ))}

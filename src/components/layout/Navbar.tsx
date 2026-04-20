@@ -36,7 +36,11 @@ const links = [
   },
 ]
 
-export const Navbar = () => {
+type NavbarProps = {
+  onOpenCommandPalette: () => void
+}
+
+export const Navbar = ({ onOpenCommandPalette }: NavbarProps) => {
   return (
     <header className="sticky top-0 z-30 border-b border-white/10 bg-black/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-[1232px] items-center justify-between border-x border-white/10 px-4 md:px-6">
@@ -71,13 +75,14 @@ export const Navbar = () => {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          <NavLink
-            to="/explore"
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
             className="inline-flex h-9 items-center gap-2 rounded-[6px] border border-white/15 px-3 text-sm font-medium text-zinc-200 transition hover:border-white/25 hover:bg-white/5"
           >
             <Sparkles className="h-4 w-4" />
             Ask PropSight
-          </NavLink>
+          </button>
           <NavLink
             to="/dashboard"
             className="inline-flex h-9 items-center rounded-[6px] bg-white px-3 text-sm font-medium text-black transition hover:bg-zinc-200"
@@ -87,6 +92,14 @@ export const Navbar = () => {
         </div>
       </div>
       <nav className="thin-scrollbar mx-auto flex h-11 w-full max-w-[1232px] items-center gap-1 overflow-x-auto border-x border-t border-white/10 px-3 lg:hidden">
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          className="inline-flex shrink-0 items-center gap-2 rounded-[6px] border border-white/10 px-3 py-1.5 text-sm font-medium text-zinc-300 transition hover:bg-white/5 hover:text-white"
+        >
+          <Sparkles className="h-4 w-4" />
+          Search
+        </button>
         {links.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}

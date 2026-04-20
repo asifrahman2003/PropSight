@@ -2,27 +2,40 @@ import { animate, stagger } from 'animejs'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef } from 'react'
+import { useAnimationSettings } from '../../context/animation'
 import type { MarketData } from '../../types/market'
-import { percent } from '../../utils/formatters'
-import { prefersReducedMotion } from '../../utils/motion'
+import {
+  mapMetricLayers,
+  type MapMetricLayer,
+} from '../../utils/mapLayers'
 
 type LeafletMarketMapProps = {
   markets: MarketData[]
+  metricLayer: MapMetricLayer
 }
 
-const createMarkerIcon = (market: MarketData) =>
-  L.divIcon({
-    className: 'propsight-leaflet-marker',
-    html: `<span>${percent(market.metrics.rentToPriceRatio, 0)}</span>`,
+const createMarkerIcon = (market: MarketData, metricLayer: MapMetricLayer) => {
+  const layer = mapMetricLayers[metricLayer]
+  const value = layer.getValue(market)
+  const tone = layer.getTone(value)
+
+  return L.divIcon({
+    className: `propsight-leaflet-marker propsight-leaflet-marker--${tone}`,
+    html: `<span>${layer.formatValue(value)}</span>`,
     iconSize: [44, 44],
     iconAnchor: [22, 22],
     popupAnchor: [0, -18],
   })
+}
 
-export const LeafletMarketMap = ({ markets }: LeafletMarketMapProps) => {
+export const LeafletMarketMap = ({
+  markets,
+  metricLayer,
+}: LeafletMarketMapProps) => {
   const mapElementRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layerRef = useRef<L.LayerGroup | null>(null)
+  const motion = useAnimationSettings()
 
   useEffect(() => {
     if (!mapElementRef.current || mapRef.current) {
@@ -68,6 +81,8 @@ export const LeafletMarketMap = ({ markets }: LeafletMarketMapProps) => {
     const bounds = L.latLngBounds([])
 
     markets.forEach((market) => {
+      const layer = mapMetricLayers[metricLayer]
+      const value = layer.getValue(market)
       const position = L.latLng(
         market.geo.center.latitude,
         market.geo.center.longitude,
@@ -75,10 +90,10 @@ export const LeafletMarketMap = ({ markets }: LeafletMarketMapProps) => {
 
       bounds.extend(position)
 
-      L.marker(position, { icon: createMarkerIcon(market) })
+      L.marker(position, { icon: createMarkerIcon(market, metricLayer) })
         .bindPopup(
-          `<strong>${market.city}, ${market.state}</strong><br />Rent-to-price: ${percent(
-            market.metrics.rentToPriceRatio,
+          `<strong>${market.city}, ${market.state}</strong><br />${layer.label}: ${layer.formatValue(
+            value,
           )}<br /><a href="/market/${market.id}">Open dashboard</a>`,
         )
         .addTo(layerRef.current as L.LayerGroup)
@@ -91,7 +106,7 @@ export const LeafletMarketMap = ({ markets }: LeafletMarketMapProps) => {
       })
     }
 
-    if (prefersReducedMotion()) {
+    if (motion.reducedMotion) {
       return
     }
 
@@ -105,19 +120,15 @@ export const LeafletMarketMap = ({ markets }: LeafletMarketMapProps) => {
     const markerAnimation = animate(markerElements, {
       opacity: [0, 1],
       scale: [0.72, 1],
-      boxShadow: [
-        '0 0 0 0 rgba(255,255,255,0)',
-        '0 0 0 4px rgba(255,255,255,0.16)',
-      ],
-      duration: 680,
-      delay: stagger(80),
-      ease: 'out(3)',
+      duration: motion.durations.marker,
+      delay: stagger(motion.stagger.relaxed),
+      ease: motion.easings.standard,
     })
 
     return () => {
       markerAnimation.revert()
     }
-  }, [markets])
+  }, [markets, metricLayer, motion])
 
   return (
     <div className="relative min-h-[520px] overflow-hidden border border-white/10 bg-black">

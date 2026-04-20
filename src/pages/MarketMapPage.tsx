@@ -5,10 +5,16 @@ import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
 import { marketsApi } from '../services/marketsApi'
 import type { MarketData } from '../types/market'
-import { percent } from '../utils/formatters'
+import {
+  mapMetricLayerOptions,
+  mapMetricLayers,
+  type MapMetricLayer,
+} from '../utils/mapLayers'
 
 export const MarketMapPage = () => {
   const [markets, setMarkets] = useState<MarketData[]>([])
+  const [metricLayer, setMetricLayer] =
+    useState<MapMetricLayer>('rentToPriceRatio')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -66,7 +72,9 @@ export const MarketMapPage = () => {
           />
         ) : null}
 
-        {!loading && !error ? <LeafletMarketMap markets={markets} /> : null}
+        {!loading && !error ? (
+          <LeafletMarketMap markets={markets} metricLayer={metricLayer} />
+        ) : null}
 
         <aside className="border border-white/10 bg-black">
           <div className="border-b border-white/10 p-4">
@@ -74,8 +82,43 @@ export const MarketMapPage = () => {
               Market Layers
             </p>
             <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-              Markers are powered by the same API-ready geo schema that can later
-              expand into metro polygons and ZIP-level overlays.
+              Toggle marker styling across yield, growth, vacancy, and
+              affordability pressure.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 border-b border-white/10 p-4">
+            {mapMetricLayerOptions.map((layer) => {
+              const selected = layer.key === metricLayer
+
+              return (
+                <button
+                  key={layer.key}
+                  type="button"
+                  onClick={() => setMetricLayer(layer.key)}
+                  className={[
+                    'rounded-[6px] border px-3 py-2 text-left text-xs transition',
+                    selected
+                      ? 'border-white bg-white text-black'
+                      : 'border-white/10 bg-white/5 text-zinc-400 hover:border-white/25 hover:text-white',
+                  ].join(' ')}
+                >
+                  <span className="block font-semibold">{layer.label}</span>
+                  <span className="mt-1 block opacity-70">{layer.shortLabel}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="border-b border-white/10 p-4">
+            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
+              Active Layer
+            </p>
+            <p className="mt-2 font-heading text-lg font-semibold text-white">
+              {mapMetricLayers[metricLayer].label}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-500">
+              {mapMetricLayers[metricLayer].description}
             </p>
           </div>
 
@@ -96,7 +139,9 @@ export const MarketMapPage = () => {
                   </span>
                 </span>
                 <span className="text-amber-300">
-                  {percent(market.metrics.rentToPriceRatio)}
+                  {mapMetricLayers[metricLayer].formatValue(
+                    mapMetricLayers[metricLayer].getValue(market),
+                  )}
                 </span>
               </Link>
             ))}

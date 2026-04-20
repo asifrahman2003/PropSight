@@ -2,8 +2,11 @@ import { createContext, useContext } from 'react'
 
 export type WatchlistContextValue = {
   savedMarketIds: string[]
+  loadingSavedMarkets: boolean
+  savedMarketsError: string | null
   isSaved: (marketId: string) => boolean
   toggleSavedMarket: (marketId: string) => void
+  reloadSavedMarkets: () => void
 }
 
 export const WatchlistContext = createContext<WatchlistContextValue | undefined>(

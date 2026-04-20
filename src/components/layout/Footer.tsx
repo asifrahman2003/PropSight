@@ -8,11 +8,21 @@ const navLinks = [
   { to: '/dashboard', label: 'Saved Markets' },
 ]
 
+const resourceLinks = [
+  { to: '/data-sources', label: 'Data Sources' },
+  { to: '/methodology', label: 'Methodology' },
+]
+
+const legalLinks = [
+  { to: '/privacy', label: 'Privacy Policy' },
+  { to: '/terms', label: 'Terms of Service' },
+]
+
 export const Footer = () => {
   return (
     <footer className="border-t border-white/10 bg-black">
       <div className="mx-auto w-full max-w-308 border-x border-white/10">
-        <div className="grid border-b border-white/10 px-4 py-10 md:grid-cols-3 md:px-6">
+        <div className="grid gap-8 border-b border-white/10 px-4 py-10 md:grid-cols-4 md:px-6">
           <div className="mb-8 md:mb-0">
             <Link to="/" className="inline-flex items-center gap-2 text-white">
               <span className="h-0 w-0 border-b-18 border-l-10 border-r-10 border-b-white border-l-transparent border-r-transparent" />
@@ -43,12 +53,35 @@ export const Footer = () => {
 
           <div>
             <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-zinc-500">
+              Resources
+            </p>
+            <ul className="space-y-2.5">
+              {resourceLinks.map(({ to, label }) => (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    className="text-sm text-zinc-400 transition hover:text-white"
+                  >
+                    {label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-zinc-500">
               Legal
             </p>
             <ul className="space-y-2.5">
-              {['Privacy Policy', 'Terms of Service', 'Data Sources'].map((item) => (
-                <li key={item}>
-                  <span className="cursor-not-allowed text-sm text-zinc-600">{item}</span>
+              {legalLinks.map(({ to, label }) => (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    className="text-sm text-zinc-400 transition hover:text-white"
+                  >
+                    {label}
+                  </NavLink>
                 </li>
               ))}
             </ul>

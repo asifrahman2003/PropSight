@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { ArrowLeft, Bookmark, BookmarkCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ForecastProjectionChart } from '../components/charts/ForecastProjectionChart'
 import {
   MarketPressureChart,
   MarketTrendChart,
@@ -12,7 +13,7 @@ import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
 import { useWatchlist } from '../context/watchlist'
 import { marketsApi } from '../services/marketsApi'
-import type { Insight, MarketData } from '../types/market'
+import type { Insight, MarketData, MarketForecast } from '../types/market'
 import { compactNumber, currency, percent } from '../utils/formatters'
 
 const decimalValue = (value: number) => value.toFixed(1)
@@ -22,6 +23,7 @@ export const MarketDetailsPage = () => {
   const { isSaved, toggleSavedMarket } = useWatchlist()
   const [market, setMarket] = useState<MarketData | null>(null)
   const [insights, setInsights] = useState<Insight[]>([])
+  const [forecast, setForecast] = useState<MarketForecast | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -40,19 +42,22 @@ export const MarketDetailsPage = () => {
       setError(null)
 
       try {
-        const [marketResponse, insightResponse] = await Promise.all([
+        const [marketResponse, insightResponse, forecastResponse] = await Promise.all([
           marketsApi.getMarket(id),
           marketsApi.getInsights(id),
+          marketsApi.getForecast(id, 3),
         ])
 
         if (!cancelled) {
           setMarket(marketResponse.market)
           setInsights(insightResponse.insights)
+          setForecast(forecastResponse)
         }
       } catch (requestError) {
         if (!cancelled) {
           setMarket(null)
           setInsights([])
+          setForecast(null)
           setError(
             requestError instanceof Error
               ? requestError.message
@@ -201,6 +206,54 @@ export const MarketDetailsPage = () => {
         <MarketTrendChart data={market.trend} />
         <MarketPressureChart data={market.trend} />
       </section>
+
+      {forecast ? (
+        <section className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">
+          <ForecastProjectionChart
+            actual={market.trend}
+            projection={forecast.projection}
+            method={forecast.method}
+          />
+
+          <article className="border border-white/10 bg-black p-5">
+            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
+              Projection Readout
+            </p>
+            <p className="mt-1 font-heading text-base font-semibold text-white">
+              Next 3 months
+            </p>
+
+            <div className="mt-5 divide-y divide-white/10 border border-white/10">
+              {forecast.projection.map((point) => (
+                <div
+                  key={point.month}
+                  className="grid grid-cols-[1fr_auto] gap-4 p-4 text-sm"
+                >
+                  <div>
+                    <p className="font-semibold text-white">{point.month}</p>
+                    <p className="mt-1 text-zinc-500">
+                      Rent {currency(point.rent)} / Vacancy{' '}
+                      {percent(point.vacancyRate)}
+                    </p>
+                  </div>
+                  <p className="font-mono text-amber-300">
+                    {currency(point.homeValue)}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {forecast.generatedFrom ? (
+              <p className="mt-4 text-xs leading-relaxed text-zinc-600">
+                Generated from recent movement between{' '}
+                {forecast.generatedFrom.startMonth} and{' '}
+                {forecast.generatedFrom.endMonth}. This is a directional
+                baseline, not investment advice.
+              </p>
+            ) : null}
+          </article>
+        </section>
+      ) : null}
 
       <section className="border border-white/10 bg-black p-5">
         <SectionHeading

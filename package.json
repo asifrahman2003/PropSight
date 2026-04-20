@@ -7,6 +7,9 @@
     "dev": "vite",
     "dev:api": "backend/.venv/bin/python backend/app.py",
     "dev:frontend:api": "VITE_API_BASE_URL=http://127.0.0.1:5000 vite",
+    "seed:api": "backend/.venv/bin/python backend/seed_db.py",
+    "ingest:api": "backend/.venv/bin/python backend/ingest_data.py",
+    "test:api": "backend/.venv/bin/python -m unittest discover backend/tests",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
