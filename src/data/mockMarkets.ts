@@ -1,0 +1,178 @@
+import type { MarketData } from '../types/market'
+import type { GeoBounds, MarketGeo } from '../types/geo'
+
+const months = [
+  'May 2025',
+  'Jun 2025',
+  'Jul 2025',
+  'Aug 2025',
+  'Sep 2025',
+  'Oct 2025',
+  'Nov 2025',
+  'Dec 2025',
+  'Jan 2026',
+  'Feb 2026',
+  'Mar 2026',
+  'Apr 2026',
+]
+
+const createGeo = (
+  marketId: string,
+  label: string,
+  latitude: number,
+  longitude: number,
+  bounds: GeoBounds,
+): MarketGeo => ({
+  center: {
+    latitude,
+    longitude,
+  },
+  bounds,
+  feature: {
+    type: 'Feature',
+    properties: {
+      marketId,
+      label,
+      regionType: 'city',
+    },
+    geometry: {
+      type: 'Point',
+      coordinates: [longitude, latitude],
+    },
+  },
+})
+
+export const mockMarkets: MarketData[] = [
+  {
+    id: 'phoenix-az',
+    city: 'Phoenix',
+    state: 'AZ',
+    metro: 'Phoenix-Mesa-Chandler',
+    county: 'Maricopa County',
+    zipSamples: ['85003', '85016', '85032'],
+    population: 1625000,
+    overview:
+      'Phoenix is showing solid long-term price momentum with moderate rental growth and increasing pressure on affordability.',
+    geo: createGeo('phoenix-az', 'Phoenix, AZ', 33.4484, -112.074, {
+      north: 33.92,
+      south: 33.22,
+      east: -111.75,
+      west: -112.33,
+    }),
+    metrics: {
+      typicalHomeValue: 482000,
+      typicalRent: 2290,
+      homeGrowthYoY: 6.4,
+      rentGrowthYoY: 2.8,
+      vacancyRate: 5.9,
+      affordabilityIndex: 66,
+      rentToPriceRatio: 5.7,
+    },
+    trend: months.map((month, index) => ({
+      month,
+      homeValue: 454000 + index * 2550,
+      rent: 2205 + index * 8,
+      affordability: 72 - index * 0.5,
+      vacancyRate: 5.4 + index * 0.05,
+    })),
+  },
+  {
+    id: 'tucson-az',
+    city: 'Tucson',
+    state: 'AZ',
+    metro: 'Tucson',
+    county: 'Pima County',
+    zipSamples: ['85705', '85710', '85745'],
+    population: 547000,
+    overview:
+      'Tucson maintains a stronger rent-to-price balance than many large metros, with steadier appreciation and more manageable affordability pressure.',
+    geo: createGeo('tucson-az', 'Tucson, AZ', 32.2226, -110.9747, {
+      north: 32.47,
+      south: 31.99,
+      east: -110.71,
+      west: -111.25,
+    }),
+    metrics: {
+      typicalHomeValue: 356000,
+      typicalRent: 1840,
+      homeGrowthYoY: 4.1,
+      rentGrowthYoY: 3.5,
+      vacancyRate: 5.2,
+      affordabilityIndex: 73,
+      rentToPriceRatio: 6.2,
+    },
+    trend: months.map((month, index) => ({
+      month,
+      homeValue: 340000 + index * 1380,
+      rent: 1770 + index * 6,
+      affordability: 76 - index * 0.3,
+      vacancyRate: 5.0 + index * 0.02,
+    })),
+  },
+  {
+    id: 'dallas-tx',
+    city: 'Dallas',
+    state: 'TX',
+    metro: 'Dallas-Fort Worth-Arlington',
+    county: 'Dallas County',
+    zipSamples: ['75201', '75214', '75248'],
+    population: 1303000,
+    overview:
+      'Dallas remains an active investment market with healthy rental demand and balanced growth across home values and rents.',
+    geo: createGeo('dallas-tx', 'Dallas, TX', 32.7767, -96.797, {
+      north: 33.02,
+      south: 32.55,
+      east: -96.52,
+      west: -97.02,
+    }),
+    metrics: {
+      typicalHomeValue: 402000,
+      typicalRent: 2140,
+      homeGrowthYoY: 5.2,
+      rentGrowthYoY: 4,
+      vacancyRate: 6.1,
+      affordabilityIndex: 70,
+      rentToPriceRatio: 6.4,
+    },
+    trend: months.map((month, index) => ({
+      month,
+      homeValue: 383000 + index * 1730,
+      rent: 2060 + index * 7,
+      affordability: 74 - index * 0.35,
+      vacancyRate: 5.7 + index * 0.04,
+    })),
+  },
+  {
+    id: 'atlanta-ga',
+    city: 'Atlanta',
+    state: 'GA',
+    metro: 'Atlanta-Sandy Springs-Roswell',
+    county: 'Fulton County',
+    zipSamples: ['30303', '30318', '30342'],
+    population: 510000,
+    overview:
+      'Atlanta shows strong renter demand and stable yield potential, though affordability pressure is rising in core neighborhoods.',
+    geo: createGeo('atlanta-ga', 'Atlanta, GA', 33.749, -84.388, {
+      north: 33.94,
+      south: 33.61,
+      east: -84.21,
+      west: -84.55,
+    }),
+    metrics: {
+      typicalHomeValue: 418000,
+      typicalRent: 2195,
+      homeGrowthYoY: 5.6,
+      rentGrowthYoY: 4.3,
+      vacancyRate: 5.8,
+      affordabilityIndex: 68,
+      rentToPriceRatio: 6.3,
+    },
+    trend: months.map((month, index) => ({
+      month,
+      homeValue: 397000 + index * 1900,
+      rent: 2100 + index * 8,
+      affordability: 73 - index * 0.4,
+      vacancyRate: 5.4 + index * 0.03,
+    })),
+  },
+]
