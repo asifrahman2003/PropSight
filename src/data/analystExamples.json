@@ -1,5 +1,269 @@
 {
-  "recordedAt": null,
-  "model": null,
-  "examples": []
+  "recordedAt": "2026-12-04",
+  "model": "claude-haiku-5-5",
+  "examples": [
+    {
+      "question": "Which 5 cities cash-flow best right now with 25% down?",
+      "parts": [
+        {
+          "kind": "tool",
+          "id": "toolu_01S4NpsthKdaHxGyFhcjdwv6",
+          "name": "find_deals",
+          "label": "Ranking deals",
+          "input": {
+            "down_payment_percent": 25,
+            "sort": "cashFlow",
+            "limit": 5
+          },
+          "ok": true,
+          "result": "{\"assumptions\":{\"down_payment_percent\":25.0,\"mortgage_rate_percent\":7.21,\"insurance_percent\":0.5,\"maintenance_percent\":8.0,\"mortgageRateSource\":\"Freddie Mac PMMS, week of 2026-12-03\",\"note\":\"Typical home bought at typical price, rented at typical rent (Zillow); city's own Census vacancy and property tax; 30-year fixed; cash needed is the down payment only.\"},\"marketsConsidered\":342,\"matches\":342,\"cashFlowPositive\":17,\"deals\":[{\"id\":\"detroit-mi\",\"name\":\"Detroit, MI\",\"price\":74983,\"monthlyRent\":1326,\"vacancyPercent\":3.91,\"propertyTaxRatePercent\":1.41,\"estimatedInputs\":[],\"monthlyCashFlow\":666.63,\"cashOnCashPercent\":42.67,\"capRatePercent\":16.78,\"cashNeeded\":18745.75,\"highlights\":[\"Cash flows at these assumptions\",\"Meets the 1% rule (1.77% of price per month)\",\"Rents up 5.6% year over year\",\"Tight rental market (3.9% vacancy)\"]},{\"id\":\"jackson-ms\",\"name\":\"Jackson, MS\",\"price\":78296,\"monthlyRent\":1203,\"vacancyPercent\":8.39,\"propertyTaxRatePercent\":1.11,\"estimatedInputs\":[],\"monthlyCashFlow\":501.83,\"cashOnCashPercent\":30.77,\"capRatePercent\":13.81,\"cashNeeded\":19574.0,\"highlights\":[\"Cash flows at these assumptions\",\"Meets the 1% rule (1.54% of price per month)\",\"Unusual data; see market page\"]},{\"id\":\"cleveland-oh\",\"name\":\"Cleveland, OH\",\"price\":114989,\"monthlyRent\":1318,\"vacancyPercent\":5.06,\"propertyTaxRatePercent\":1.7,\"estimatedInputs\":[],\"monthlyCashFlow\":349.05,\"cashOnCashPercent\":14.57,\"capRatePercent\":9.76,\"cashNeeded\":28747.25,\"highlights\":[\"Cash flows at these assumptions\",\"Meets the 1% rule (1.15% of price per month)\"]},{\"id\":\"abilene-tx\",\"name\":\"Abilene, TX\",\"price\":224960,\"monthlyRent\":1953,\"vacancyPercent\":3.08,\"propertyTaxRatePercent\":0.99,\"estimatedInputs\":[],\"monthlyCashFlow\":310.88,\"cashOnCashPercent\":6.63,\"capRatePercent\":7.77,\"cashNeeded\":56240.0,\"highlights\":[\"Cash flows at these assumptions\",\"Rents up 25.9% year over year\",\"Tight rental market (3.1% vacancy)\",\"Unusual data; see market page\"]},{\"id\":\"birmingham-al\",\"name\":\"Birmingham, AL\",\"price\":133593,\"monthlyRent\":1309,\"vacancyPercent\":7.15,\"propertyTaxRatePercent\":0.68,\"estimatedInputs\":[],\"monthlyCashFlow\":298.56,\"cashOnCashPercent\":10.73,\"capRatePercent\":8.8,\"cashNeeded\":33398.25,\"highlights\":[\"Cash flows at these assumptions\",\"Rents up 4.7% year over year\"]}]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_01YFh4kPTUngGh2ph3LFCBTR",
+          "name": "get_market",
+          "label": "Reading market data",
+          "input": {
+            "market_id": "jackson-ms"
+          },
+          "ok": true,
+          "result": "{\"id\":\"jackson-ms\",\"name\":\"Jackson, MS\",\"population\":{\"value\":141196,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":78296,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1203,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":0.74,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":3.37,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":18.44,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":8.39,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":34.9,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.11,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"metro\":\"Jackson, MS\",\"metroMarketSpeed\":{\"metro\":\"Jackson, MS\",\"medianDaysToPending\":29.0,\"listingsWithPriceCutPercent\":24.7,\"saleToListPercent\":98.1,\"source\":\"Zillow Research (metro), 2026-10\"},\"yearlyCensusHistory\":[{\"year\":2019,\"rentBurden\":31.2},{\"year\":2021,\"rentBurden\":36.0},{\"year\":2022,\"rentBurden\":36.1},{\"year\":2023,\"rentalVacancy\":8.91,\"rentBurden\":31.8},{\"year\":2024,\"rentBurden\":34.5},{\"year\":2025,\"rentBurden\":34.9}],\"forecastAccuracy3Month\":{\"homeValueMape3m\":3.67,\"rentMape3m\":1.28},\"dataWarnings\":[\"The home value forecast has missed by 3.7% on average at 3 months here, about 3x the typical market.\"]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_019QvuXSTBNYEBQvUNVzp3wD",
+          "name": "get_market",
+          "label": "Reading market data",
+          "input": {
+            "market_id": "abilene-tx"
+          },
+          "ok": true,
+          "result": "{\"id\":\"abilene-tx\",\"name\":\"Abilene, TX\",\"population\":{\"value\":131588,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":224960,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1953,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":10.82,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":25.85,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":10.42,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":3.08,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":33.2,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.99,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"metro\":\"Abilene, TX\",\"metroMarketSpeed\":{\"metro\":\"Abilene, TX\",\"medianDaysToPending\":14.0,\"listingsWithPriceCutPercent\":26.4,\"saleToListPercent\":100.0,\"source\":\"Zillow Research (metro), 2026-10\"},\"yearlyCensusHistory\":[{\"year\":2019,\"rentalVacancy\":6.79,\"rentBurden\":28.4},{\"year\":2021,\"rentBurden\":31.1},{\"year\":2022,\"rentalVacancy\":4.13,\"rentBurden\":34.3},{\"year\":2023,\"rentalVacancy\":1.96,\"rentBurden\":34.0},{\"year\":2024,\"rentalVacancy\":6.03,\"rentBurden\":33.5},{\"year\":2025,\"rentBurden\":33.2}],\"forecastAccuracy3Month\":{\"homeValueMape3m\":0.82,\"rentMape3m\":2.09},\"dataWarnings\":[\"Zillow's rent index moved +25.8% in a year here, an unusually large change; check local listings before relying on it.\"]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_01E18ZvJgTMAZjohNohaJzWZ",
+          "name": "get_market",
+          "label": "Reading market data",
+          "input": {
+            "market_id": "detroit-mi"
+          },
+          "ok": true,
+          "result": "{\"id\":\"detroit-mi\",\"name\":\"Detroit, MI\",\"population\":{\"value\":649095,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":74983,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1326,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-5.75,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":5.57,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":21.22,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":3.91,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":38.0,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.41,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"metro\":\"Detroit-Warren-Dearborn, MI\",\"metroMarketSpeed\":{\"metro\":\"Detroit, MI\",\"medianDaysToPending\":18.0,\"listingsWithPriceCutPercent\":30.3,\"saleToListPercent\":100.0,\"source\":\"Zillow Research (metro), 2026-10\"},\"yearlyCensusHistory\":[{\"year\":2019,\"rentalVacancy\":3.81,\"rentBurden\":33.1},{\"year\":2021,\"rentalVacancy\":2.96,\"rentBurden\":34.9},{\"year\":2022,\"rentalVacancy\":3.66,\"rentBurden\":35.9},{\"year\":2023,\"rentalVacancy\":5.44,\"rentBurden\":35.1},{\"year\":2024,\"rentalVacancy\":4.56,\"rentBurden\":37.7},{\"year\":2025,\"rentalVacancy\":6.86,\"rentBurden\":38.0}],\"forecastAccuracy3Month\":{\"homeValueMape3m\":2.66,\"rentMape3m\":1.29},\"dataWarnings\":[]}"
+        },
+        {
+          "kind": "text",
+          "text": "Detroit, Jackson, Cleveland, Abilene, and Birmingham produce the highest modeled monthly cash flow at 25% down. Only 17 of 342 catalog cities are cash-flow positive under these assumptions.\n\n| Rank | Market | Typical price | Typical rent | Monthly cash flow | Cash-on-cash | Cap rate | Cash needed |\n|---|---|---|---|---|---|---|---|\n| 1 | [Detroit, MI](/market/detroit-mi) | $74,983 | $1,326 | $667 | 42.7% | 16.8% | $18,746 |\n| 2 | [Jackson, MS](/market/jackson-ms) | $78,296 | $1,203 | $502 | 30.8% | 13.8% | $19,574 |\n| 3 | [Cleveland, OH](/market/cleveland-oh) | $114,989 | $1,318 | $349 | 14.6% | 9.8% | $28,747 |\n| 4 | [Abilene, TX](/market/abilene-tx) | $224,960 | $1,953 | $311 | 6.6% | 7.8% | $56,240 |\n| 5 | [Birmingham, AL](/market/birmingham-al) | $133,593 | $1,309 | $299 | 10.7% | 8.8% | $33,398 |\n\n**Assumptions:** 25% down, 7.21% 30-year mortgage (Freddie Mac PMMS, week of 2026-12-03), insurance at 0.5% of price, maintenance at 8% of rent. Prices and rents are Zillow typical values (ZHVI and ZORI, Oct 2026). Vacancy is from Census ACS 2020-2024 and property tax from Census ACS 2025. The model assumes a typical home rents for the typical rent, so a specific house may rent for more or less.\n\n**Data warnings and context:**\n- **Detroit:** Typical home value fell 5.75% year over year (Zillow, Oct 2026). Its 3-month home value forecast has missed by 2.7% on average, and its rent forecast by 1.3% (PropSight backtest). The high cash flow comes largely from a very low price and a 1.41% property tax rate.\n- **Jackson:** The home value forecast has missed by 3.7% on average at 3 months, about 3x the typical market. Rent forecast misses average 1.3%.\n- **Abilene:** Zillow's rent index rose 25.8% in a year, which is unusually large. Check local listings before relying on that rent. Home value forecast misses average 0.8%, and rent misses 2.1%.\n- **Cleveland and Birmingham:** No data warnings.\n\nThis is general information, not financial advice. Higher cash flow in these cities comes with trade-offs, such as weaker price trends, higher vacancy, or more volatile data. Cash-on-cash return is higher where the down payment is smaller, but Abilene needs the most cash upfront.\n\n*Data lookups: find_deals (25% down, sorted by cash flow, top 5; 17 of 342 cities cash-flow positive; 7.21% rate). get_market for Jackson, Abilene, and Detroit (prices, rents, vacancy, tax, and data warnings as listed above).*"
+        }
+      ],
+      "costUsd": 0.002009
+    },
+    {
+      "question": "Compare Austin, Dallas, and San Antonio for a rental investor.",
+      "parts": [
+        {
+          "kind": "tool",
+          "id": "toolu_01Ejrtr7Sr9LpiyjAQxt6UAm",
+          "name": "search_markets",
+          "label": "Searching markets",
+          "input": {
+            "query": "Austin",
+            "state": "TX",
+            "limit": 3
+          },
+          "ok": true,
+          "result": "{\"query\":\"Austin\",\"state\":\"TX\",\"totalMatches\":3,\"catalogSize\":342,\"markets\":[{\"id\":\"austin-tx\",\"name\":\"Austin, TX\",\"population\":{\"value\":1002632,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":488880,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1558,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-2.93,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":0.82,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":3.82,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":4.47,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":28.1,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.45,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}},{\"id\":\"round-rock-tx\",\"name\":\"Round Rock, TX\",\"population\":{\"value\":141282,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":389451,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1657,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-4.97,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":3.14,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":5.11,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":4.23,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":28.9,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.43,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}},{\"id\":\"georgetown-tx\",\"name\":\"Georgetown, TX\",\"population\":{\"value\":106907,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":414176,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1554,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-3.69,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":3.83,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":4.5,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":3.64,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":36.6,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.32,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}}]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_011P2i6TvjMEdEXvu7eh16vo",
+          "name": "search_markets",
+          "label": "Searching markets",
+          "input": {
+            "query": "Dallas",
+            "state": "TX",
+            "limit": 3
+          },
+          "ok": true,
+          "result": "{\"query\":\"Dallas\",\"state\":\"TX\",\"totalMatches\":15,\"catalogSize\":342,\"markets\":[{\"id\":\"dallas-tx\",\"name\":\"Dallas, TX\",\"population\":{\"value\":1329491,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":302485,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1581,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-1.23,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.38,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.27,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":10.11,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":31.6,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.45,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}},{\"id\":\"irving-tx\",\"name\":\"Irving, TX\",\"population\":{\"value\":257076,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":333283,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1554,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-0.16,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.04,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":5.6,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":7.9,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":24.8,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.43,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}},{\"id\":\"garland-tx\",\"name\":\"Garland, TX\",\"population\":{\"value\":249625,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":278249,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1551,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-2.6,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":-0.37,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.69,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":6.44,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":41.5,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.35,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}}]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_01FD6J2yPAzU8munjb9pZj4M",
+          "name": "search_markets",
+          "label": "Searching markets",
+          "input": {
+            "query": "San Antonio",
+            "state": "TX",
+            "limit": 3
+          },
+          "ok": true,
+          "result": "{\"query\":\"San Antonio\",\"state\":\"TX\",\"totalMatches\":2,\"catalogSize\":342,\"markets\":[{\"id\":\"san-antonio-tx\",\"name\":\"San Antonio, TX\",\"population\":{\"value\":1548422,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":243796,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1377,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-2.22,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":-0.28,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.78,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":8.81,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":31.3,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.44,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}},{\"id\":\"new-braunfels-tx\",\"name\":\"New Braunfels, TX\",\"population\":{\"value\":122492,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":342676,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1528,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-1.86,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.91,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":5.35,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":6.06,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":34.1,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.23,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}}]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_011FpAb18rd77RuJQLsK3JbJ",
+          "name": "get_market",
+          "label": "Reading market data",
+          "input": {
+            "market_id": "austin-tx"
+          },
+          "ok": true,
+          "result": "{\"id\":\"austin-tx\",\"name\":\"Austin, TX\",\"population\":{\"value\":1002632,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":488880,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1558,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-2.93,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":0.82,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":3.82,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":4.47,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":28.1,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.45,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"metro\":\"Austin-Round Rock-Georgetown, TX\",\"metroMarketSpeed\":{\"metro\":\"Austin, TX\",\"medianDaysToPending\":68.0,\"listingsWithPriceCutPercent\":28.7,\"saleToListPercent\":97.9,\"source\":\"Zillow Research (metro), 2026-10\"},\"yearlyCensusHistory\":[{\"year\":2019,\"rentalVacancy\":5.17,\"rentBurden\":28.2},{\"year\":2021,\"rentalVacancy\":2.66,\"rentBurden\":29.2},{\"year\":2022,\"rentalVacancy\":3.28,\"rentBurden\":28.8},{\"year\":2023,\"rentalVacancy\":5.55,\"rentBurden\":30.6},{\"year\":2024,\"rentalVacancy\":5.87,\"rentBurden\":29.4},{\"year\":2025,\"rentalVacancy\":5.98,\"rentBurden\":28.1}],\"forecastAccuracy3Month\":{\"homeValueMape3m\":2.0,\"rentMape3m\":1.7},\"dataWarnings\":[]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_016TqfoUqqAVRtV62kufNw6W",
+          "name": "get_market",
+          "label": "Reading market data",
+          "input": {
+            "market_id": "dallas-tx"
+          },
+          "ok": true,
+          "result": "{\"id\":\"dallas-tx\",\"name\":\"Dallas, TX\",\"population\":{\"value\":1329491,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":302485,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1581,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-1.23,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.38,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.27,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":10.11,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":31.6,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.45,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"metro\":\"Dallas-Fort Worth-Arlington\",\"metroMarketSpeed\":{\"metro\":\"Dallas, TX\",\"medianDaysToPending\":41.0,\"listingsWithPriceCutPercent\":32.6,\"saleToListPercent\":98.5,\"source\":\"Zillow Research (metro), 2026-10\"},\"yearlyCensusHistory\":[{\"year\":2019,\"rentalVacancy\":9.91,\"rentBurden\":28.6},{\"year\":2021,\"rentalVacancy\":9.63,\"rentBurden\":31.5},{\"year\":2022,\"rentalVacancy\":8.76,\"rentBurden\":31.7},{\"year\":2023,\"rentalVacancy\":10.01,\"rentBurden\":31.7},{\"year\":2024,\"rentalVacancy\":10.77,\"rentBurden\":29.9},{\"year\":2025,\"rentalVacancy\":10.57,\"rentBurden\":31.6}],\"forecastAccuracy3Month\":{\"homeValueMape3m\":1.5,\"rentMape3m\":1.32},\"dataWarnings\":[]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_0192e53VWxg2dueLA4kHtW4s",
+          "name": "get_market",
+          "label": "Reading market data",
+          "input": {
+            "market_id": "san-antonio-tx"
+          },
+          "ok": true,
+          "result": "{\"id\":\"san-antonio-tx\",\"name\":\"San Antonio, TX\",\"population\":{\"value\":1548422,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":243796,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1377,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-2.22,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":-0.28,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.78,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":8.81,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":31.3,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":1.44,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"metro\":\"San Antonio-New Braunfels, TX\",\"metroMarketSpeed\":{\"metro\":\"San Antonio, TX\",\"medianDaysToPending\":60.0,\"listingsWithPriceCutPercent\":29.2,\"saleToListPercent\":98.5,\"source\":\"Zillow Research (metro), 2026-10\"},\"yearlyCensusHistory\":[{\"year\":2019,\"rentalVacancy\":7.43,\"rentBurden\":30.3},{\"year\":2021,\"rentalVacancy\":7.36,\"rentBurden\":31.1},{\"year\":2022,\"rentalVacancy\":7.37,\"rentBurden\":33.3},{\"year\":2023,\"rentalVacancy\":10.03,\"rentBurden\":32.1},{\"year\":2024,\"rentalVacancy\":10.15,\"rentBurden\":33.0},{\"year\":2025,\"rentalVacancy\":10.52,\"rentBurden\":31.3}],\"forecastAccuracy3Month\":{\"homeValueMape3m\":0.89,\"rentMape3m\":1.13},\"dataWarnings\":[]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_01GMpkRwKnSVnrUL27jxs6PN",
+          "name": "find_deals",
+          "label": "Ranking deals",
+          "input": {
+            "state": "TX",
+            "limit": 10
+          },
+          "ok": true,
+          "result": "{\"assumptions\":{\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"insurance_percent\":0.5,\"maintenance_percent\":8.0,\"mortgageRateSource\":\"Freddie Mac PMMS, week of 2026-12-03\",\"note\":\"Typical home bought at typical price, rented at typical rent (Zillow); city's own Census vacancy and property tax; 30-year fixed; cash needed is the down payment only.\"},\"marketsConsidered\":44,\"matches\":44,\"cashFlowPositive\":2,\"deals\":[{\"id\":\"abilene-tx\",\"name\":\"Abilene, TX\",\"price\":224960,\"monthlyRent\":1953,\"vacancyPercent\":3.08,\"propertyTaxRatePercent\":0.99,\"estimatedInputs\":[],\"monthlyCashFlow\":234.45,\"cashOnCashPercent\":6.25,\"capRatePercent\":7.77,\"cashNeeded\":44992.0,\"highlights\":[\"Cash flows at these assumptions\",\"Rents up 25.9% year over year\",\"Tight rental market (3.1% vacancy)\",\"Unusual data; see market page\"]},{\"id\":\"brownsville-tx\",\"name\":\"Brownsville, TX\",\"price\":192242,\"monthlyRent\":1657,\"vacancyPercent\":5.06,\"propertyTaxRatePercent\":1.35,\"estimatedInputs\":[],\"monthlyCashFlow\":99.29,\"cashOnCashPercent\":3.1,\"capRatePercent\":7.14,\"cashNeeded\":38448.4,\"highlights\":[\"Cash flows at these assumptions\",\"Rents up 6.7% year over year\"]},{\"id\":\"beaumont-tx\",\"name\":\"Beaumont, TX\",\"price\":172261,\"monthlyRent\":1273,\"vacancyPercent\":7.04,\"propertyTaxRatePercent\":1.28,\"estimatedInputs\":[],\"monthlyCashFlow\":-110.32,\"cashOnCashPercent\":-3.84,\"capRatePercent\":5.75,\"cashNeeded\":34452.2,\"highlights\":[]},{\"id\":\"waco-tx\",\"name\":\"Waco, TX\",\"price\":191915,\"monthlyRent\":1360,\"vacancyPercent\":4.67,\"propertyTaxRatePercent\":1.32,\"estimatedInputs\":[],\"monthlyCashFlow\":-146.59,\"cashOnCashPercent\":-4.58,\"capRatePercent\":5.61,\"cashNeeded\":38383.0,\"highlights\":[\"Tight rental market (4.7% vacancy)\"]},{\"id\":\"wichita-falls-tx\",\"name\":\"Wichita Falls, TX\",\"price\":172412,\"monthlyRent\":1286,\"vacancyPercent\":10.8,\"propertyTaxRatePercent\":1.54,\"estimatedInputs\":[],\"monthlyCashFlow\":-186.04,\"cashOnCashPercent\":-6.47,\"capRatePercent\":5.23,\"cashNeeded\":34482.4,\"highlights\":[\"Rents up 9.2% year over year\",\"Loose rental market (10.8% vacancy)\"]},{\"id\":\"odessa-tx\",\"name\":\"Odessa, TX\",\"price\":248281,\"monthlyRent\":1545,\"vacancyPercent\":5.27,\"propertyTaxRatePercent\":1.23,\"estimatedInputs\":[],\"monthlyCashFlow\":-367.52,\"cashOnCashPercent\":-8.88,\"capRatePercent\":4.75,\"cashNeeded\":49656.2,\"highlights\":[\"Rents down 0.2% year over year\"]},{\"id\":\"corpus-christi-tx\",\"name\":\"Corpus Christi, TX\",\"price\":218715,\"monthlyRent\":1450,\"vacancyPercent\":9.56,\"propertyTaxRatePercent\":1.35,\"estimatedInputs\":[],\"monthlyCashFlow\":-330.74,\"cashOnCashPercent\":-9.07,\"capRatePercent\":4.71,\"cashNeeded\":43743.0,\"highlights\":[\"Loose rental market (9.6% vacancy)\"]},{\"id\":\"san-angelo-tx\",\"name\":\"San Angelo, TX\",\"price\":206978,\"monthlyRent\":1287,\"vacancyPercent\":8.2,\"propertyTaxRatePercent\":1.25,\"estimatedInputs\":[],\"monthlyCashFlow\":-348.4,\"cashOnCashPercent\":-10.1,\"capRatePercent\":4.5,\"cashNeeded\":41395.6,\"highlights\":[\"Rents up 5.8% year over year\"]},{\"id\":\"amarillo-tx\",\"name\":\"Amarillo, TX\",\"price\":209084,\"monthlyRent\":1342,\"vacancyPercent\":11.48,\"propertyTaxRatePercent\":1.28,\"estimatedInputs\":[],\"monthlyCashFlow\":-366.03,\"cashOnCashPercent\":-10.5,\"capRatePercent\":4.42,\"cashNeeded\":41816.8,\"highlights\":[\"Rents up 8.2% year over year\",\"Loose rental market (11.5% vacancy)\"]},{\"id\":\"lubbock-tx\",\"name\":\"Lubbock, TX\",\"price\":208823,\"monthlyRent\":1257,\"vacancyPercent\":7.85,\"propertyTaxRatePercent\":1.27,\"estimatedInputs\":[],\"monthlyCashFlow\":-385.34,\"cashOnCashPercent\":-11.07,\"capRatePercent\":4.31,\"cashNeeded\":41764.6,\"highlights\":[]}]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_01MREEo6zoR8NqQ6NN7wzXnw",
+          "name": "run_investment_scenario",
+          "label": "Running the numbers",
+          "input": {
+            "purchase_price": 488880,
+            "monthly_rent": 1558,
+            "down_payment_percent": 20,
+            "mortgage_rate_percent": 7.21,
+            "annual_property_tax": 7088,
+            "annual_insurance": 2444,
+            "vacancy_percent": 4.47,
+            "maintenance_percent": 8
+          },
+          "ok": true,
+          "result": "{\"inputs\":{\"purchase_price\":488880.0,\"rent_monthly\":1558.0,\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"property_tax_annual\":7088.0,\"insurance_annual\":2444.0,\"maintenance_percent\":8.0,\"vacancy_percent\":4.47},\"results\":{\"monthlyCashFlow\":-2088.03,\"capRate\":1.4,\"grossRentMultiplier\":26.15,\"cashOnCashReturn\":-25.63,\"monthlyMortgagePayment\":2657.42,\"monthlyNOI\":569.38,\"downPayment\":97776.0},\"method\":\"Same formulas as the PropSight calculator; 30-year fixed loan.\"}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_0154bRHgWpK16p2urfDhYFW1",
+          "name": "run_investment_scenario",
+          "label": "Running the numbers",
+          "input": {
+            "purchase_price": 302485,
+            "monthly_rent": 1581,
+            "down_payment_percent": 20,
+            "mortgage_rate_percent": 7.21,
+            "annual_property_tax": 4386,
+            "annual_insurance": 1512,
+            "vacancy_percent": 10.11,
+            "maintenance_percent": 8
+          },
+          "ok": true,
+          "result": "{\"inputs\":{\"purchase_price\":302485.0,\"rent_monthly\":1581.0,\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"property_tax_annual\":4386.0,\"insurance_annual\":1512.0,\"maintenance_percent\":8.0,\"vacancy_percent\":10.11},\"results\":{\"monthlyCashFlow\":-841.04,\"capRate\":3.19,\"grossRentMultiplier\":15.94,\"cashOnCashReturn\":-16.68,\"monthlyMortgagePayment\":1644.22,\"monthlyNOI\":803.18,\"downPayment\":60497.0},\"method\":\"Same formulas as the PropSight calculator; 30-year fixed loan.\"}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_01WUcwDNXJLDPrUEQmzWSQKR",
+          "name": "run_investment_scenario",
+          "label": "Running the numbers",
+          "input": {
+            "purchase_price": 243796,
+            "monthly_rent": 1377,
+            "down_payment_percent": 20,
+            "mortgage_rate_percent": 7.21,
+            "annual_property_tax": 3511,
+            "annual_insurance": 1219,
+            "vacancy_percent": 8.81,
+            "maintenance_percent": 8
+          },
+          "ok": true,
+          "result": "{\"inputs\":{\"purchase_price\":243796.0,\"rent_monthly\":1377.0,\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"property_tax_annual\":3511.0,\"insurance_annual\":1219.0,\"maintenance_percent\":8.0,\"vacancy_percent\":8.81},\"results\":{\"monthlyCashFlow\":-573.85,\"capRate\":3.7,\"grossRentMultiplier\":14.75,\"cashOnCashReturn\":-14.12,\"monthlyMortgagePayment\":1325.21,\"monthlyNOI\":751.36,\"downPayment\":48759.2},\"method\":\"Same formulas as the PropSight calculator; 30-year fixed loan.\"}"
+        },
+        {
+          "kind": "text",
+          "text": "**Short answer:** For a rental investor using typical prices and rents, none of the three cash-flows at today's rates. San Antonio has the best numbers on paper, Dallas is in the middle, and Austin is the weakest on yield.\n\n| | [Austin, TX](/market/austin-tx) | [Dallas, TX](/market/dallas-tx) | [San Antonio, TX](/market/san-antonio-tx) |\n|---|---|---|---|\n| Typical home value | $488,880 (Zillow, Oct 2026) | $302,485 (Zillow, Oct 2026) | $243,796 (Zillow, Oct 2026) |\n| Typical rent | $1,558/mo (Zillow, Oct 2026) | $1,581/mo (Zillow, Oct 2026) | $1,377/mo (Zillow, Oct 2026) |\n| Home value change, YoY | -2.93% | -1.23% | -2.22% |\n| Rent change, YoY | +0.82% | +1.38% | -0.28% |\n| Rental vacancy | 4.47% (Census ACS 2020-2024) | 10.11% | 8.81% |\n| Rent burden | 28.1% | 31.6% | 31.3% |\n| Property tax rate | 1.45% | 1.45% | 1.44% |\n| Modeled cap rate | 1.40% | 3.19% | 3.70% |\n| Modeled monthly cash flow | -$2,088 | -$841 | -$574 |\n| Modeled cash-on-cash | -25.6% | -16.7% | -14.1% |\n| Cash needed (20% down) | $97,776 | $60,497 | $48,759 |\n\n**Assumptions:** 20% down, 7.21% 30-year fixed (Freddie Mac PMMS, week of Dec 3, 2026), the city's own property tax and vacancy, insurance at 0.5% of price, maintenance at 8% of rent. Typical rent is assumed to cover all rentals, so a particular house may rent for more or less.\n\n**What stands out:**\n- **San Antonio:** Lowest price and highest gross rent-to-price (6.78%), but rents are slipping and vacancy is high at 8.81%.\n- **Dallas:** Rents are rising (+1.38%) and the gross yield is 6.27%, but vacancy is the highest of the three at 10.11%. Its metro sells fastest of the three (about 41 days to pending, Zillow metro data).\n- **Austin:** Tightest rental market (4.47% vacancy) and rents are growing modestly, but the price is about double San Antonio's, which pushes the cap rate down to 1.40%. Home values are falling 2.93% a year, and 28.7% of listings have had price cuts.\n- No data warnings were flagged for any of the three markets.\n\n**Context:** PropSight's deal screen across Texas found 2 of 44 markets cash-flow positive at these assumptions. Neither Austin, Dallas, nor San Antonio made the top 10 by cash-on-cash. Investors here are usually relying on appreciation or on rents above the city median, not on monthly cash flow.\n\n*Data lookups: city search for all three (Zillow Oct 2026, Census ACS); get_market for all three (metro speed, Census history, accuracy, no warnings); find_deals for Texas (44 markets, 2 cash-flow positive, mortgage 7.21%); three run_investment_scenario calls with each city's tax, insurance and vacancy inputs.*"
+        }
+      ],
+      "costUsd": 0.003699
+    },
+    {
+      "question": "What's the 3-month forecast for Phoenix, and how accurate has it been?",
+      "parts": [
+        {
+          "kind": "tool",
+          "id": "toolu_01DM9VUjDvYSpyXRustKbF2Q",
+          "name": "search_markets",
+          "label": "Searching markets",
+          "input": {
+            "query": "phoenix",
+            "state": "AZ",
+            "limit": 3
+          },
+          "ok": true,
+          "result": "{\"query\":\"phoenix\",\"state\":\"AZ\",\"totalMatches\":12,\"catalogSize\":342,\"markets\":[{\"id\":\"phoenix-az\",\"name\":\"Phoenix, AZ\",\"population\":{\"value\":1665481,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":401741,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1568,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-1.11,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.45,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":4.68,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":4.71,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":32.3,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.44,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}},{\"id\":\"mesa-az\",\"name\":\"Mesa, AZ\",\"population\":{\"value\":513656,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":426277,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1523,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-0.7,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":0.01,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":4.29,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":5.75,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":33.2,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.35,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}},{\"id\":\"gilbert-az\",\"name\":\"Gilbert, AZ\",\"population\":{\"value\":287285,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":564079,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":2085,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-0.23,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.5,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":4.44,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":6.09,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":32.2,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.38,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"}}]}"
+        },
+        {
+          "kind": "tool",
+          "id": "toolu_01XjfefWk6q1Vsz9L9TjkDuo",
+          "name": "get_forecast",
+          "label": "Checking the forecast",
+          "input": {
+            "market_id": "phoenix-az",
+            "months": 3
+          },
+          "ok": true,
+          "result": "{\"market\":\"Phoenix, AZ\",\"method\":\"recent trend: the average of the last three monthly changes, at full strength for home values and half strength for rents\",\"basedOnDataThrough\":\"Oct 2026\",\"projection\":[{\"month\":\"Nov 2026\",\"homeValue\":401500,\"monthlyRent\":1568},{\"month\":\"Dec 2026\",\"homeValue\":401260,\"monthlyRent\":1568},{\"month\":\"Jan 2027\",\"homeValue\":401019,\"monthlyRent\":1568}],\"accuracy\":{\"thisMarketAverage3MonthMissPercent\":{\"homeValueMape3m\":1.44,\"rentMape3m\":1.25},\"allMarketsAverage3MonthMissPercent\":{\"homeValue\":1.287,\"rent\":1.537},\"naiveNoChangeAverage3MonthMissPercent\":{\"homeValue\":1.875,\"rent\":1.688},\"backtestPeriod\":\"2019-01 to 2026-10\"}}"
+        },
+        {
+          "kind": "text",
+          "text": "Phoenix's 3-month forecast is a slight drift down in home values and flat rents. Its 3-month error has been 1.44% for home values and 1.25% for rents (PropSight backtest, Jan 2019 to Oct 2026).\n\n| Month | Home value (ZHVI) | Monthly rent (ZORI) |\n|---|---|---|\n| Oct 2026 (latest actual) | $401,741 | $1,568 |\n| Nov 2026 (forecast) | $401,500 | $1,568 |\n| Dec 2026 (forecast) | $401,260 | $1,568 |\n| Jan 2027 (forecast) | $401,019 | $1,568 |\n\n- **Method:** The forecast uses the average of the last three monthly changes. It applies that trend fully to home values and at half strength to rents.\n- **Accuracy for [Phoenix, AZ](/market/phoenix-az):** The average 3-month miss is 1.44% for home values and 1.25% for rents.\n- **Comparison:** Across all markets, the method misses by 1.29% on home values and 1.54% on rents. A naive \"no change\" guess misses by 1.88% and 1.69%. So the method has beaten the naive guess for Phoenix on both measures.\n- **Context:** Home values are down 1.11% year over year, and rents are up 1.45% (Zillow, Oct 2026).\n- **Data warnings:** The forecast output did not include any data warnings. I did not pull the full market page, so I can't rule out warnings there.\n\nSources: Zillow Research ZHVI and ZORI, data through Oct 2026; PropSight forecast backtest, 2019-01 to 2026-10.\n\nLookups in this answer:\n- search_markets(\"phoenix\", AZ): confirmed the id phoenix-az, with current home value, rent, and YoY changes.\n- get_forecast(phoenix-az, 3 months): returned the projections above, the method, and the accuracy figures."
+        }
+      ],
+      "costUsd": 0.001239
+    },
+    {
+      "question": "Where in Florida are renters most cost-burdened?",
+      "parts": [
+        {
+          "kind": "tool",
+          "id": "toolu_0197XV2rNAR9eakx8jVnkQAw",
+          "name": "rank_markets",
+          "label": "Ranking cities",
+          "input": {
+            "metric": "rentBurden",
+            "state": "FL",
+            "order": "highest",
+            "limit": 10
+          },
+          "ok": true,
+          "result": "{\"metric\":\"rentBurden\",\"order\":\"highest\",\"state\":\"FL\",\"marketsRanked\":26,\"markets\":[{\"id\":\"gainesville-fl\",\"name\":\"Gainesville, FL\",\"population\":{\"value\":148671,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":290126,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":1625,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-1.27,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":2.94,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.72,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":8.5,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":48.8,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.88,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"rankedValue\":48.8},{\"id\":\"pompano-beach-fl\",\"name\":\"Pompano Beach, FL\",\"population\":{\"value\":117211,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":352596,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":2365,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-0.89,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.95,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":8.05,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":9.76,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":45.9,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.96,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"rankedValue\":45.9},{\"id\":\"miami-gardens-fl\",\"name\":\"Miami Gardens, FL\",\"population\":{\"value\":113579,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":478845,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":2528,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":1.66,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":3.97,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.34,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":3.17,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":43.1,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.69,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"rankedValue\":43.1},{\"id\":\"hialeah-fl\",\"name\":\"Hialeah, FL\",\"population\":{\"value\":230968,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":443688,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":2332,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":0.3,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":0.24,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.31,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":1.57,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":42.5,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"propertyTaxRatePercent\":{\"value\":0.51,\"source\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"rankedValue\":42.5},{\"id\":\"pembroke-pines-fl\",\"name\":\"Pembroke Pines, FL\",\"population\":{\"value\":176714,\"source\":\"U.S. Census Population Estimates, 2025-07\"},\"typicalHomeValue\":{\"value\":487394,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"typicalMonthlyRent\":{\"value\":2514,\"source\":\"Zillow Research ZORI, 2026-10\"},\"homeValueChangeYoYPercent\":{\"value\":-1.13,\"source\":\"Zillow Research ZHVI, 2026-10\"},\"rentChangeYoYPercent\":{\"value\":1.67,\"source\":\"Zillow Research ZORI, 2026-10\"},\"annualRentToPricePercent\":{\"value\":6.19,\"source\":\"Derived from Zillow Research, 2026-10\"},\"rentalVacancyPercent\":{\"value\":2.96,\"source\":\"U.S. Census ACS, 2020-2024\"},\"rentBurdenPercent\":{\"value\":42.3,\"source\":\"U.S. Census ACS 1-year, 2025\"},\"proper"
+        },
+        {
+          "kind": "text",
+          "text": "**Gainesville, FL** has the highest rent burden among Florida's catalog cities, at 48.8%. Pompano Beach and Miami Gardens follow. Florida has 26 cities in the catalog, and the top 10 are below.\n\n| Rank | City | Rent burden | Typical rent (Zillow, Oct 2026) |\n|---|---|---|---|\n| 1 | [Gainesville, FL](/market/gainesville-fl) | 48.8% | $1,625/mo |\n| 2 | [Pompano Beach, FL](/market/pompano-beach-fl) | 45.9% | $2,365/mo |\n| 3 | [Miami Gardens, FL](/market/miami-gardens-fl) | 43.1% | $2,528/mo |\n| 4 | [Hialeah, FL](/market/hialeah-fl) | 42.5% | $2,332/mo |\n| 5 | [Pembroke Pines, FL](/market/pembroke-pines-fl) | 42.3% | $2,514/mo |\n| 6 | [Port Saint Lucie, FL](/market/port-saint-lucie-fl) | 39.7% | $2,377/mo |\n| 7 | [Miramar, FL](/market/miramar-fl) | 38.9% | $2,667/mo |\n| 8 | [Tallahassee, FL](/market/tallahassee-fl) | 38.4% | $1,457/mo |\n| 9 | [Fort Myers, FL](/market/fort-myers-fl) | 38.3% | $1,680/mo |\n| 10 | [Lakeland, FL](/market/lakeland-fl) | 37.8% | $1,654/mo |\n\n- Rent burden is from the Census ACS 1-year estimate for 2025.\n- Gainesville has the lowest typical rent in the top group, yet the highest burden. That suggests local incomes are lower relative to rents there, which is worth checking against income data if you are comparing cities.\n- Pompano Beach and Miami Gardens have the highest rents in the group, and both show rent growth of about 2% to 4% a year.\n- Fort Myers has the highest rental vacancy in this group (11.39%, Census ACS 2020-2024), so tight rents and high burden do not always go together."
+        }
+      ],
+      "costUsd": 0.001499
+    }
+  ]
 }

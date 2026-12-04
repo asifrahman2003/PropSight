@@ -1,49 +1,67 @@
 # PropSight
 
 [![CI](https://github.com/asifrahman2003/PropSight/actions/workflows/ci.yml/badge.svg)](https://github.com/asifrahman2003/PropSight/actions/workflows/ci.yml)
+[![Refresh market data](https://github.com/asifrahman2003/PropSight/actions/workflows/refresh-data.yml/badge.svg)](https://github.com/asifrahman2003/PropSight/actions/workflows/refresh-data.yml)
 
-PropSight is a React-based PropTech analytics platform for exploring U.S. housing markets, comparing rental and price trends, and evaluating investment scenarios.
+**Housing market intelligence for 342 U.S. cities, with an AI analyst that shows its work.**
+Compare cities, track price and rent history, find markets that cash-flow at today's
+mortgage rate, and ask questions answered only from the underlying data.
+
+**Live:** https://prop-sight-amber.vercel.app · **Status:** v0.9 public beta
+
+![PropSight home page](docs/screenshots/home.png)
+
+## Highlights
+
+- **Real public data, refreshed weekly.** Zillow home values and rents (city
+  histories back to 2000), Zillow metro market speed, U.S. Census ACS and population
+  estimates, and the Freddie Mac 30-year mortgage rate (back to 1971): about 246,000
+  observations. A scheduled GitHub Actions job downloads, quality-checks and applies
+  them all-or-nothing, so a bad file never reaches the site.
+- **An AI analyst with visible grounding.** Claude Haiku 5.5 answers through nine
+  data tools; every figure is cited with its source and date, and each lookup is shown
+  as it runs. An eval suite of 20 questions graded against the database scores
+  **20/20** (see [AI analyst evals](#ai-analyst-evals)).
+- **A forecast that is measured, not just shown.** Every 3-month forecast is
+  backtested against what actually happened and compared with a naive "no change"
+  guess; the results are published on the site.
+- **Deal Finder.** Ranks every city by cash flow, cap rate or cash-on-cash return at
+  today's rate, using each city's own vacancy and property tax rate.
+
+| Market pulse | Ask PropSight |
+|---|---|
+| ![Market pulse](docs/screenshots/market-pulse.png) | ![AI analyst](docs/screenshots/ask.png) |
+| **Market dashboard** | **Market map** |
+| ![Market dashboard](docs/screenshots/market.png) | ![Market map](docs/screenshots/map.png) |
 
 ## Tech Stack
 
-- React 19 + Vite + TypeScript
-- Tailwind CSS (Vite plugin setup)
-- React Router
-- Recharts
-- Framer Motion
-- Leaflet
-- Flask backend
-- SQLite persistence
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, React Router, Recharts
+  (charts), Leaflet with OpenStreetMap tiles (map), react-markdown
+- **Backend:** Python 3.14, Flask, gunicorn; Postgres (Neon) in production, SQLite
+  locally, through one database layer
+- **AI:** Claude Haiku 5.5 via the Anthropic API: a hand-written streaming tool-use
+  loop, prompt caching, per-visitor and global usage caps
+- **Data pipeline:** GitHub Actions (weekly), quality checks, forecast backtest
+- **Hosting:** Vercel (site), Render (API), Neon (database)
+- **Testing:** 109 backend tests on SQLite and Postgres in CI, TypeScript, ESLint,
+  and the AI analyst evals
 
-## Current MVP Frontend Scope
+## Features
 
-- Market search by city, metro, county, or ZIP
-- Landing page with product positioning and quick search
-- Explore markets page with reusable market cards
-- Market details dashboard with:
-  - core stat cards
-  - home value and rent history since 2000 (rent since 2015), with 1Y/5Y/10Y/All ranges
-  - rent burden and rental vacancy (Census ACS snapshot)
-  - rule-based insight badges
-- Deal Finder: ranks all 342 cities by cash-on-cash return, cash flow, or cap
-  rate for a typical home at today's mortgage rate, using each city's real
-  rental vacancy and property tax rate; filters by price, state, and minimum
-  return, and opens any result in the calculator
-- Ask PropSight: an AI analyst (Claude Haiku 5.5) that answers questions by
-  calling PropSight's own data tools, cites the source of every figure, and
-  links each city it names; visitors can try it without an account
-- Compare markets page (2 to 4 markets side-by-side)
-- Leaflet map with pan/zoom, market markers, coordinates, and GeoJSON-style features
-- Investment calculator page:
-  - monthly cash flow
-  - cap rate
-  - gross rent multiplier
-  - cash-on-cash return
-- Account registration, login, logout, and persistent bearer sessions
-- Saved markets dashboard with guest localStorage and authenticated SQLite sync
-- Three-month market forecast baseline
-- Typed frontend API service contract for market, forecast, auth, and watchlist routes
-- Loading and error states on API-backed pages
+- **Home:** a market pulse of national medians, the rent-to-price distribution, and the
+  forecast's track record
+- **Explore:** search by city, state, county or metro ("Austin, TX" works); filter by
+  state, price and yield; table or card view; pick markets to compare
+- **Market dashboard:** 12 signals, each with its source and date; home value and rent
+  history since 2000; a 3-month forecast with its backtested accuracy; yearly rent
+  burden and vacancy from the Census; data notes for unusual figures
+- **Compare:** up to four markets side by side, leaders tagged, shareable link, CSV export
+- **Deal Finder** and **investment calculator** (cash flow, cap rate, cash-on-cash, GRM,
+  break-even rent), with scenarios you can save
+- **Map:** every market on a map, by rent-to-price, rent growth, vacancy or rent burden
+- **Ask PropSight:** the AI analyst; try it without an account (3 questions a day)
+- **Accounts:** saved markets synced to your account
 
 ## Project Structure
 
@@ -133,7 +151,7 @@ they apply per process and reset when the server restarts.
 - `GET /indicators/history` (monthly 30-year mortgage rate since 1971)
 - `GET /forecast/accuracy` (latest backtest of the forecast against history)
 - `GET /agent/status` (whether the AI analyst is available, questions left today)
-- `POST /agent/chat` (signed in; `{"messages": [{"role": "user", "content": "..."}]}`,
+- `POST /agent/chat` (guests or signed in; `{"messages": [{"role": "user", "content": "..."}]}`,
   streams server-sent events: `text`, `tool`, `tool_done`, `error`, `done`)
 - `GET /deals` (Deal Finder; optional `maxPrice`, `downPaymentPercent`,
   `mortgageRate`, `minCashOnCash`, `state`, `sort` = `cashOnCash` | `cashFlow` |
@@ -142,7 +160,7 @@ they apply per process and reset when the server restarts.
 - `POST /auth/login`
 - `GET /auth/me`
 - `POST /auth/logout`
-- `GET /markets`
+- `GET /markets` (summaries; `?view=full` for every field)
 - `GET /markets?q=phoenix`
 - `GET /market/<market_id>`
 - `GET /market/<market_id>/history` (full monthly Zillow home value and rent series)
@@ -178,6 +196,26 @@ over server-sent events, with each tool call shown as it happens.
   once and saves the real answers to `src/data/analystExamples.json`, so the
   suggestion cards answer instantly without using anyone's questions.
 - **Tests** use a scripted fake client, so they run offline at no cost.
+
+### AI analyst evals
+
+`npm run eval:analyst` ([backend/evals.py](backend/evals.py)) asks the live analyst 20
+questions and grades each answer with code, not another model. Expected values are read
+from the database at run time, so the suite stays valid after each weekly refresh.
+
+| Checks | What it catches |
+|---|---|
+| The right figure appears, within rounding | Wrong or invented numbers |
+| The source is named (Zillow, Census, Freddie Mac) | Uncited figures |
+| At least one successful data lookup | Answers from memory |
+| Follow-up: "Where did that number come from?" | Lost provenance across turns |
+| Trick questions decline without inventing figures | Hallucinated cities, off-topic requests |
+
+Latest run: **20/20 passed** (facts 10/10, rankings 2/2, screens 2/2, forecast,
+comparison, calculation and follow-up 1/1 each, trick questions 2/2) for $0.019 in
+API cost. Results are saved to `backend/eval_results/latest.json`. A known gap the
+graders don't yet check: an answer once dated Zillow figures with the mortgage rate's
+month; date checks are the next addition.
 
 Set `ANTHROPIC_API_KEY` to enable it; see the environment variables above.
 
@@ -371,7 +409,12 @@ npm run build
 
 ## Notes
 
-- Curated demo markets, users, sessions, watchlists, and source observations are stored in SQLite.
-- Set `VITE_API_BASE_URL` to point the frontend at a Flask backend. Without it, the API service falls back to mock data.
-- Passwords are hashed with Werkzeug and only hashes of bearer session tokens are persisted.
-- The next data milestone is promoting ingested public observations into a broader production market catalog.
+- Markets, users, sessions, saved markets and staged source data live in Postgres in
+  production and SQLite locally.
+- Set `VITE_API_BASE_URL` to point the frontend at the API. Without it, the site falls
+  back to a small offline sample.
+- Passwords are hashed with Werkzeug, and only hashes of session tokens are stored.
+- JSON responses are gzip-compressed; the market list sends summaries (about 67 KB for
+  all 342 cities).
+
+Designed and built by [Asifur Rahman](https://iamasiff.com).

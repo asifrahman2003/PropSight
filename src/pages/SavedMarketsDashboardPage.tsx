@@ -98,7 +98,7 @@ export const SavedMarketsDashboardPage = () => {
           <EmptyState
             title="No saved markets yet"
             body="Save markets from Explore or a market dashboard to track them here."
-            action={<ButtonLink to="/explore" variant="primary">Explore markets →</ButtonLink>}
+            action={<ButtonLink to="/explore" variant="primary">Explore markets <span className="ps-arrow" aria-hidden="true">→</span></ButtonLink>}
           />
         ) : (
           <section className="border border-ps-ink bg-ps-surface">
@@ -109,7 +109,7 @@ export const SavedMarketsDashboardPage = () => {
                   to={`/compare?markets=${shown.slice(0, 4).map((market) => market.id).join(',')}`}
                   className="ps-focus ps-sans text-sm font-medium normal-case tracking-normal underline underline-offset-4"
                 >
-                  {shown.length === 2 ? 'Compare both →' : `Compare ${Math.min(shown.length, 4)} →`}
+                  {shown.length === 2 ? 'Compare both' : `Compare ${Math.min(shown.length, 4)}`} <span className="ps-arrow" aria-hidden="true">→</span>
                 </Link>
               ) : null}
             </div>
@@ -229,7 +229,7 @@ function ScenarioCard({ scenario, code }: { scenario: SavedScenario; code: strin
         to={calculatorLink(inputs, scenario.label ?? undefined)}
         className="ps-focus mt-auto flex h-12 items-center justify-between border-t border-ps-ink px-5 font-medium ps-sweep"
       >
-        Open in calculator <span aria-hidden="true">→</span>
+        Open in calculator <span className="ps-arrow" aria-hidden="true">→</span>
       </Link>
     </article>
   )

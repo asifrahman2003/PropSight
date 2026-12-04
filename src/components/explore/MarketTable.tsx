@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom'
 import { changeColor, fmtChange, fmtPct, fmtUSD } from '../../lib/format'
-import type { MarketData } from '../../types/market'
+import type { MarketSummary } from '../../types/market'
 import { MAX_COMPARE } from '../../lib/compare'
 import { Gauge } from '../ui/primitives'
 
 type Props = {
-  markets: MarketData[]
+  markets: MarketSummary[]
   total: number
   selectedIds: string[]
   onToggleSelect: (id: string) => void
@@ -70,7 +70,7 @@ export function MarketTable({ markets, total, selectedIds, onToggleSelect, onLoa
                   </td>
                   <td className="w-px whitespace-nowrap pl-4 pr-5 text-right">
                     <Link to={`/market/${market.id}`} className="ps-focus inline-flex h-11 items-center text-sm font-medium hover:underline">
-                      Dashboard →
+                      Dashboard <span className="ps-arrow" aria-hidden="true">→</span>
                     </Link>
                   </td>
                 </tr>

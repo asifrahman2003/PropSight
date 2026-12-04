@@ -4,14 +4,14 @@ import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { PageHeader } from '../components/ui/primitives'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { marketsApi } from '../services/marketsApi'
-import type { MarketData } from '../types/market'
+import type { MarketSummary } from '../types/market'
 import { BAND_COLORS, mapMetricLayerOptions, mapMetricLayers, type MapMetricLayer } from '../utils/mapLayers'
 
 const fmtCoord = (value: number) => (value < 0 ? `−${Math.abs(value).toFixed(2)}` : value.toFixed(2))
 
 export const MarketMapPage = () => {
   useDocumentTitle('Market map')
-  const [markets, setMarkets] = useState<MarketData[]>([])
+  const [markets, setMarkets] = useState<MarketSummary[]>([])
   const [metricLayer, setMetricLayer] = useState<MapMetricLayer>('rentToPriceRatio')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)

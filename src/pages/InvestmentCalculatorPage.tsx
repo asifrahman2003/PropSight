@@ -8,7 +8,7 @@ import { useSiteStats } from '../hooks/useSiteStats'
 import { fmtDay, fmtUSD } from '../lib/format'
 import { scenarioStore } from '../lib/scenarios'
 import { marketsApi } from '../services/marketsApi'
-import type { MarketData } from '../types/market'
+import type { MarketSummary } from '../types/market'
 import { CALCULATOR_PARAMS, calculatorLink } from '../utils/calculatorLink'
 import { calculateInvestment, type InvestmentInputs } from '../utils/investment'
 
@@ -78,7 +78,7 @@ export const InvestmentCalculatorPage = () => {
     setDrafts((current) => ({ ...current, [key]: value }))
   }
 
-  const loadMarket = (market: MarketData) => {
+  const loadMarket = (market: MarketSummary) => {
     const hasTax = Boolean(market.dataCoverage?.propertyTax && market.propertyTaxRate)
     setDrafts((current) => ({
       ...current,
@@ -210,7 +210,7 @@ export const InvestmentCalculatorPage = () => {
             }`}
             className="ps-focus w-fit text-sm font-medium underline underline-offset-4"
           >
-            Find cities that cash-flow at this price →
+            Find cities that cash-flow at this price <span className="ps-arrow" aria-hidden="true">→</span>
           </Link>
           <p className="text-[13px] text-ps-muted">
             Estimates for research, not investment advice. A {term}-year fixed loan; no closing costs, appreciation or taxes on income.
@@ -222,9 +222,9 @@ export const InvestmentCalculatorPage = () => {
 }
 
 /** Search a market and fill the form with its typical values. */
-function MarketLoader({ onPick }: { onPick: (market: MarketData) => void }) {
+function MarketLoader({ onPick }: { onPick: (market: MarketSummary) => void }) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<MarketData[]>([])
+  const [results, setResults] = useState<MarketSummary[]>([])
   const [open, setOpen] = useState(false)
 
   useEffect(() => {

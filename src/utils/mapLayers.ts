@@ -1,4 +1,4 @@
-import type { MarketData } from '../types/market'
+import type { MarketSummary } from '../types/market'
 import { percent } from './formatters'
 
 export type MapMetricLayer = 'rentToPriceRatio' | 'rentGrowthYoY' | 'vacancyRate' | 'rentBurden'
@@ -10,8 +10,8 @@ export type MapMetricConfig = {
   key: MapMetricLayer
   label: string
   description: string
-  getValue: (market: MarketData) => number
-  isAvailable: (market: MarketData) => boolean
+  getValue: (market: MarketSummary) => number
+  isAvailable: (market: MarketSummary) => boolean
   formatValue: (value: number) => string
   /** Two cut points; values below the first are low, at or above the second high. */
   cuts: [number, number]

@@ -60,7 +60,7 @@ const AuthPage = ({ mode }: { mode: AuthMode }) => {
               <h1 className="text-[40px] font-semibold leading-none tracking-[-0.04em]">Signed in as {user.name}</h1>
               <p className="text-ps-ink-2">{user.email}</p>
               <Link to="/dashboard" className="ps-focus flex h-[52px] items-center justify-center bg-ps-ink font-semibold text-white ps-sweep-dark">
-                Open your saved markets →
+                Open your saved markets <span className="ps-arrow" aria-hidden="true">→</span>
               </Link>
               <button
                 type="button"

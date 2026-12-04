@@ -49,9 +49,9 @@ export function CompareTray({ selected, onRemove, onClear }: Props) {
         {canCompare ? (
           <Link
             to={`/compare?markets=${selected.map((market) => market.id).join(',')}`}
-            className="ps-focus flex h-11 items-center gap-2 bg-ps-accent px-5 text-sm font-semibold text-ps-ink"
+            className="ps-focus ps-sweep-accent flex h-11 items-center gap-2 bg-ps-accent px-5 text-sm font-semibold text-ps-ink"
           >
-            Compare {selected.length} markets →
+            Compare {selected.length} markets <span className="ps-arrow" aria-hidden="true">→</span>
           </Link>
         ) : (
           <span className="flex h-11 items-center px-3 text-sm text-ps-dark-muted">Pick one more to compare</span>

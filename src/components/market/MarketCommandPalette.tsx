@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAnimationSettings } from '../../context/animation'
 import { marketsApi } from '../../services/marketsApi'
-import type { MarketData, MarketsMetadata } from '../../types/market'
+import type { MarketSummary, MarketsMetadata } from '../../types/market'
 import { currency, percent } from '../../utils/formatters'
 
 type MarketCommandPaletteProps = {
@@ -24,7 +24,7 @@ export const MarketCommandPalette = ({
   onClose,
 }: MarketCommandPaletteProps) => {
   const [query, setQuery] = useState('')
-  const [markets, setMarkets] = useState<MarketData[]>([])
+  const [markets, setMarkets] = useState<MarketSummary[]>([])
   const [metadata, setMetadata] = useState<MarketsMetadata | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

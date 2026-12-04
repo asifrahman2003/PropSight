@@ -7,7 +7,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { MAX_COMPARE, parseCompareIds } from '../lib/compare'
 import { changeColor, fmtChange, fmtPct, fmtUSD } from '../lib/format'
 import { marketsApi } from '../services/marketsApi'
-import type { MarketData } from '../types/market'
+import type { MarketSummary } from '../types/market'
 
 const DEFAULT_IDS = ['phoenix-az', 'dallas-tx']
 const SUGGESTIONS_SHOWN = 7
@@ -16,13 +16,13 @@ const ROWS_COLLAPSED = 4
 /** One comparison row. `better` says which direction leads; none for neutral figures. */
 type Row = {
   label: string
-  read: (market: MarketData) => number | null
+  read: (market: MarketSummary) => number | null
   format: (value: number) => string
   better?: 'high' | 'low'
   signed?: boolean
 }
 
-const has = (market: MarketData, key: 'vacancyRate' | 'rentBurden' | 'marketSpeed' | 'propertyTax') =>
+const has = (market: MarketSummary, key: 'vacancyRate' | 'rentBurden' | 'marketSpeed' | 'propertyTax') =>
   market.dataCoverage?.[key] !== false
 
 const ROWS: Row[] = [
@@ -40,7 +40,7 @@ const ROWS: Row[] = [
   { label: 'Sale-to-list ratio (metro)', read: (m) => (has(m, 'marketSpeed') ? m.marketSpeed?.saleToListRatio ?? null : null), format: fmtPct },
 ]
 
-const leaderIndex = (row: Row, markets: MarketData[]) => {
+const leaderIndex = (row: Row, markets: MarketSummary[]) => {
   if (!row.better || markets.length < 2) return -1
   const values = markets.map(row.read)
   let best = -1
@@ -53,7 +53,7 @@ const leaderIndex = (row: Row, markets: MarketData[]) => {
   return values.filter((value) => value === values[best]).length > 1 ? -1 : best
 }
 
-const toCsv = (markets: MarketData[]) => {
+const toCsv = (markets: MarketSummary[]) => {
   const escape = (text: string) => (/[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text)
   const header = ['Metric', ...markets.map((m) => `${m.city}, ${m.state}`)]
   const lines = ROWS.map((row) => [row.label, ...markets.map((m) => {
@@ -68,7 +68,7 @@ export const CompareMarketsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const linked = parseCompareIds(searchParams.get('markets'))
   const selectedIds = linked.length ? linked : DEFAULT_IDS
-  const [allMarkets, setAllMarkets] = useState<MarketData[]>([])
+  const [allMarkets, setAllMarkets] = useState<MarketSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -99,7 +99,7 @@ export const CompareMarketsPage = () => {
   }, [reloadKey])
 
   const byId = useMemo(() => new Map(allMarkets.map((market) => [market.id, market])), [allMarkets])
-  const selected = selectedIds.map((id) => byId.get(id)).filter((market): market is MarketData => Boolean(market))
+  const selected = selectedIds.map((id) => byId.get(id)).filter((market): market is MarketSummary => Boolean(market))
   const full = selected.length >= MAX_COMPARE
 
   // A plain filter over a few hundred markets; cheap enough to run each render.
@@ -306,7 +306,7 @@ function BarRow({ name, children, value, valueClass = '' }: { name: string; chil
   )
 }
 
-function DivergingBars({ markets }: { markets: MarketData[] }) {
+function DivergingBars({ markets }: { markets: MarketSummary[] }) {
   const values = markets.map((market) => market.metrics.homeGrowthYoY)
   // Symmetric scale, rounded up to a whole 4%.
   const scale = Math.max(4, Math.ceil(Math.max(...values.map(Math.abs)) / 4) * 4)
@@ -342,7 +342,7 @@ function DivergingBars({ markets }: { markets: MarketData[] }) {
   )
 }
 
-function YieldBars({ markets }: { markets: MarketData[] }) {
+function YieldBars({ markets }: { markets: MarketSummary[] }) {
   const values = markets.map((market) => market.metrics.rentToPriceRatio)
   const scale = Math.max(10, Math.ceil(Math.max(...values) / 5) * 5)
   const top = Math.max(...values)

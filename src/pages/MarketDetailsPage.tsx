@@ -308,8 +308,8 @@ export const MarketDetailsPage = () => {
             {hasTax ? ', the city’s property tax rate' : ''}
             {hasVacancy ? ' and rental vacancy' : ''}.
           </span>
-          <Link to={underwriteHref} className="ps-focus flex h-12 w-fit items-center bg-ps-accent px-5 font-semibold text-ps-ink hover:brightness-95 ps-press">
-            Open calculator →
+          <Link to={underwriteHref} className="ps-focus flex h-12 w-fit items-center bg-ps-accent px-5 font-semibold text-ps-ink ps-sweep-accent">
+            Open calculator <span className="ps-arrow" aria-hidden="true">→</span>
           </Link>
         </div>
         <div className="flex flex-[1_1_400px] flex-col gap-3.5 border border-ps-ink bg-ps-surface p-7">

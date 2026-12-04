@@ -7,6 +7,7 @@ import type {
   ForecastPoint,
   Insight,
   MarketData,
+  MarketSummary,
   MarketForecast,
   MarketsMetadata,
 } from '../types/market'
@@ -14,7 +15,8 @@ import { getMarketInsights } from '../utils/insights'
 import { apiRequest, hasApiBaseUrl } from './apiClient'
 
 export type MarketsResponse = {
-  markets: MarketData[]
+  /** Summaries: the detail fields come from getMarket. */
+  markets: MarketSummary[]
   metadata: MarketsMetadata
 }
 

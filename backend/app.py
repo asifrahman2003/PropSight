@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
 import re
 import time
+from pathlib import Path
 from typing import Any
 
 from flask import Flask, Response, jsonify, request, stream_with_context
@@ -99,6 +101,43 @@ def get_market_insights(
 TRUST_PROXY = os.environ.get("PROPSIGHT_TRUST_PROXY") == "1"
 
 
+
+# Fields of a market that only the single-market page uses.
+DETAIL_ONLY_FIELDS = frozenset({"provenance", "trend", "yearly", "overview"})
+GZIP_MIN_BYTES = 1_024
+GZIP_TYPES = ("application/json", "text/plain", "text/csv")
+
+
+def gzip_response(response: Response) -> Response:
+    """Gzip JSON responses when the browser accepts it.
+
+    Streams (the analyst's server-sent events) are left alone: compressing
+    them would hold back text until the answer ends.
+    """
+    if (
+        response.direct_passthrough
+        or response.is_streamed
+        or response.status_code < 200
+        or response.status_code >= 300
+        or "Content-Encoding" in response.headers
+        or not response.mimetype.startswith(GZIP_TYPES)
+        or "gzip" not in request.headers.get("Accept-Encoding", "").lower()
+    ):
+        return response
+
+    body = response.get_data()
+    if len(body) < GZIP_MIN_BYTES:
+        return response
+
+    response.set_data(gzip.compress(body, compresslevel=6))
+    response.headers["Content-Encoding"] = "gzip"
+    response.headers["Content-Length"] = str(len(response.get_data()))
+    response.vary.add("Accept-Encoding")
+    return response
+
+
+API_VERSION = "0.9"
+EVAL_RESULTS_PATH = Path(__file__).resolve().parent / "eval_results" / "latest.json"
 
 OVERVIEW_CACHE_SECONDS = 600
 # Rent-to-price bins for the home page chart: under 3%, 3-4%, ... 11-12%, 12%+.
@@ -230,33 +269,40 @@ def create_app() -> Flask:
         response.vary.add("Origin")
         return response
 
+    @app.after_request
+    def compress_response(response):
+        return gzip_response(response)
+
+    # The public site: the first https origin allowed to call this API.
+    app_url = next((origin for origin in sorted(allowed_origins) if origin.startswith("https://")), None)
+
     @app.get("/")
     def api_index():
         return jsonify(
             {
-                "service": "propsight-api",
+                "service": "PropSight API",
+                "version": API_VERSION,
                 "status": "ok",
-                "message": "PropSight Flask API. Open the Vite URL to use the app.",
+                "message": "JSON API behind PropSight, a housing market intelligence platform for 342 U.S. cities.",
+                "app": app_url,
+                "source": "https://github.com/asifrahman2003/PropSight",
                 "health": "/health",
-                "endpoints": [
-                    "/auth/register",
-                    "/auth/login",
-                    "/auth/me",
-                    "/markets",
-                    "/market/<market_id>",
-                    "/market/<market_id>/history",
-                    "/compare",
-                    "/insights",
-                    "/forecast",
-                    "/forecast/accuracy",
-                    "/saved-markets",
-                    "/data-sources",
-                    "/indicators",
-                    "/indicators/history",
-                    "/deals",
-                    "/agent/status",
-                    "/agent/chat",
-                ],
+                "endpoints": {
+                    "GET /markets?q=": "Search markets (summaries; add view=full for every field)",
+                    "GET /market/<id>": "One market with provenance, trend and yearly history",
+                    "GET /market/<id>/history": "Monthly home value and rent history",
+                    "GET /overview": "Headline figures across all markets",
+                    "POST /compare": "Two to four markets side by side",
+                    "GET /forecast?marketId=": "3-month forecast with its backtested accuracy",
+                    "GET /forecast/accuracy": "Latest forecast backtest",
+                    "GET /deals": "Rank cities by rental return at today's mortgage rate",
+                    "GET /indicators": "Latest 30-year mortgage rate",
+                    "GET /indicators/history": "30-year mortgage rate since 1971",
+                    "GET /data-sources": "Pipeline status and data coverage",
+                    "GET /agent/status, POST /agent/chat": "AI analyst (streamed)",
+                    "GET /agent/evals": "Latest AI analyst eval results",
+                    "/auth/*, /saved-markets": "Accounts and saved markets",
+                },
             }
         )
 
@@ -416,6 +462,15 @@ def create_app() -> Flask:
         query = request.args.get("q", "")
         limit = parse_int_arg("limit", default=None, minimum=1, maximum=50)
         matched_markets, metadata = search_markets(query, limit=limit)
+
+        # List pages need only the summary; the market page reads the full
+        # record from /market/<id>. This drops ~80% of the payload.
+        if request.args.get("view") != "full":
+            matched_markets = [
+                {key: value for key, value in market.items() if key not in DETAIL_ONLY_FIELDS}
+                for market in matched_markets
+            ]
+
         return jsonify({"markets": matched_markets, "metadata": metadata})
 
     @app.get("/market/<market_id>/history")
@@ -519,6 +574,31 @@ def create_app() -> Flask:
         client_ip = visitor_ip()
         digest = hashlib.sha256(f"{utc_day()}|{client_ip}".encode()).hexdigest()[:24]
         return f"guest:{digest}", AGENT_GUEST_DAILY_LIMIT, True
+
+    @app.get("/agent/evals")
+    def agent_evals():
+        """The latest eval run (npm run eval:analyst), without the full answers."""
+        try:
+            report = json.loads(EVAL_RESULTS_PATH.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            return jsonify({"error": "No eval run has been saved yet."}), 404
+
+        return jsonify(
+            {
+                **{key: report.get(key) for key in ("ranAt", "model", "cases", "passed", "passRate", "costUsd", "byCategory")},
+                "results": [
+                    {
+                        "id": result["id"],
+                        "category": result["category"],
+                        "question": result["question"],
+                        "passed": result["passed"],
+                        "checks": [check["check"] for check in result["checks"]],
+                        "lookups": len(result.get("lookups", [])),
+                    }
+                    for result in report.get("results", [])
+                ],
+            }
+        )
 
     @app.get("/agent/status")
     def agent_status():

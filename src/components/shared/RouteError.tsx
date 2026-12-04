@@ -41,7 +41,7 @@ export const RouteError = () => {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="ps-focus flex h-[52px] flex-1 items-center justify-center gap-2 border-r border-ps-ink bg-ps-accent font-semibold text-ps-ink hover:brightness-95 ps-press"
+            className="ps-focus flex h-[52px] flex-1 items-center justify-center gap-2 border-r border-ps-ink bg-ps-accent font-semibold text-ps-ink ps-sweep-accent"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Reload

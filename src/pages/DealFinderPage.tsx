@@ -156,9 +156,9 @@ export const DealFinderPage = () => {
           <span className="ps-mono text-xs text-ps-muted">Rate empty → uses today’s 30-yr average</span>
           <button
             type="submit"
-            className="ps-focus flex h-12 items-center gap-2 border border-ps-ink bg-ps-accent px-6 font-semibold text-ps-ink hover:brightness-95 ps-press"
+            className="ps-focus flex h-12 items-center gap-2 border border-ps-ink bg-ps-accent px-6 font-semibold text-ps-ink ps-sweep-accent"
           >
-            Find deals →
+            Find deals <span className="ps-arrow" aria-hidden="true">→</span>
           </button>
         </div>
       </form>
@@ -298,7 +298,7 @@ function DealRow({ deal, rank }: { deal: Deal; rank: number }) {
           )}
           className="ps-focus text-sm font-medium underline underline-offset-4"
         >
-          Open in calculator →
+          Open in calculator <span className="ps-arrow" aria-hidden="true">→</span>
         </Link>
       </td>
     </tr>

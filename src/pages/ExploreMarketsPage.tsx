@@ -10,14 +10,14 @@ import { useWatchlist } from '../context/watchlist'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { MAX_COMPARE } from '../lib/compare'
 import { marketsApi } from '../services/marketsApi'
-import type { MarketData } from '../types/market'
+import type { MarketSummary } from '../types/market'
 
 const PAGE_SIZE = 25
 
 type View = 'table' | 'cards' | 'map'
 type SortKey = 'rentToPrice' | 'homeValue' | 'rent' | 'homeGrowth' | 'population'
 
-const SORTS: { value: SortKey; label: string; read: (m: MarketData) => number; ascending?: boolean }[] = [
+const SORTS: { value: SortKey; label: string; read: (m: MarketSummary) => number; ascending?: boolean }[] = [
   { value: 'rentToPrice', label: 'Rent-to-price ↓', read: (m) => m.metrics.rentToPriceRatio },
   { value: 'homeGrowth', label: 'Home growth ↓', read: (m) => m.metrics.homeGrowthYoY },
   { value: 'homeValue', label: 'Home value ↑', read: (m) => m.metrics.typicalHomeValue, ascending: true },
@@ -37,7 +37,7 @@ export const ExploreMarketsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
   const [draft, setDraft] = useState(query)
-  const [markets, setMarkets] = useState<MarketData[]>([])
+  const [markets, setMarkets] = useState<MarketSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -97,7 +97,7 @@ export const ExploreMarketsPage = () => {
   const filtersOn = Boolean(state || maxPrice || minYield)
   const selectedMarkets = selected
     .map((id) => markets.find((market) => market.id === id))
-    .filter((market): market is MarketData => Boolean(market))
+    .filter((market): market is MarketSummary => Boolean(market))
     .map((market) => ({ id: market.id, name: `${market.city}, ${market.state}` }))
 
   const toggleSelect = (id: string) =>

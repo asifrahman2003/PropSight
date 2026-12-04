@@ -309,7 +309,7 @@ function MobileMenu({
           <Link
             to="/login"
             onClick={onClose}
-            className="ps-focus flex h-[52px] items-center justify-center bg-ps-accent text-base font-semibold text-ps-ink"
+            className="ps-focus ps-sweep-accent flex h-[52px] items-center justify-center bg-ps-accent text-base font-semibold text-ps-ink"
           >
             Sign in
           </Link>

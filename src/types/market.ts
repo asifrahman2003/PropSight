@@ -51,6 +51,9 @@ export type MarketData = {
   search?: MarketSearchMatch
 }
 
+/** What GET /markets returns per market: everything but the detail-page fields. */
+export type MarketSummary = Omit<MarketData, 'trend' | 'provenance' | 'yearly' | 'overview'>
+
 export type MarketSpeed = {
   /** Zillow metro name, e.g. "Phoenix, AZ". */
   metro: string

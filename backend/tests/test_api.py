@@ -77,9 +77,10 @@ class PropSightApiTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
-        self.assertEqual(payload["service"], "propsight-api")
+        self.assertEqual(payload["service"], "PropSight API")
         self.assertEqual(payload["health"], "/health")
-        self.assertIn("/auth/login", payload["endpoints"])
+        self.assertIn("GET /markets?q=", payload["endpoints"])
+        self.assertTrue(payload["source"].startswith("https://github.com/"))
 
     def test_data_sources_reports_catalog_status(self) -> None:
         response = self.client.get("/data-sources")
@@ -411,6 +412,47 @@ class PropSightApiTestCase(unittest.TestCase):
         self.assertEqual(app_module.median([3, 1, 2]), 2)
         self.assertEqual(app_module.median([1, 2, 3, 4]), 2.5)
         self.assertIsNone(app_module.median([]))
+
+    def test_market_list_is_a_summary_unless_full_is_asked(self) -> None:
+        summary = self.client.get("/markets?limit=2").get_json()["markets"][0]
+        full = self.client.get("/markets?limit=2&view=full").get_json()["markets"][0]
+
+        for field in ("provenance", "trend", "yearly", "overview"):
+            self.assertNotIn(field, summary)
+            self.assertIn(field, full)
+        self.assertEqual(summary["metrics"], full["metrics"])
+
+    def test_large_json_is_gzipped_when_accepted(self) -> None:
+        import gzip as gzip_module
+
+        plain = self.client.get("/markets")
+        packed = self.client.get("/markets", headers={"Accept-Encoding": "gzip, br"})
+
+        self.assertNotIn("Content-Encoding", plain.headers)
+        self.assertEqual(packed.headers["Content-Encoding"], "gzip")
+        self.assertIn("Accept-Encoding", packed.headers["Vary"])
+        self.assertEqual(json.loads(gzip_module.decompress(packed.get_data())), plain.get_json())
+
+    def test_agent_evals_reports_the_saved_run(self) -> None:
+        import tempfile
+
+        report = {
+            "ranAt": "2026-12-04T06:40:00+00:00", "model": "claude-haiku-5-5", "cases": 1, "passed": 1,
+            "passRate": 1.0, "costUsd": 0.001, "byCategory": {"fact": "1/1"},
+            "results": [{"id": "rent", "category": "fact", "question": "Rent?", "passed": True,
+                         "checks": [{"check": "finished", "passed": True, "detail": "end_turn"}],
+                         "lookups": ["get_market"], "answer": "long answer text"}],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "latest.json"
+            with patch.object(app_module, "EVAL_RESULTS_PATH", path):
+                self.assertEqual(self.client.get("/agent/evals").status_code, 404)
+                path.write_text(json.dumps(report))
+                payload = self.client.get("/agent/evals").get_json()
+
+        self.assertEqual(payload["passed"], 1)
+        self.assertEqual(payload["results"][0]["checks"], ["finished"])
+        self.assertNotIn("answer", payload["results"][0])
 
     def test_search_accepts_city_comma_state(self) -> None:
         payload = self.client.get("/markets?q=Phoenix,%20AZ").get_json()

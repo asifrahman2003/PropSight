@@ -17,7 +17,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "record:examples": "backend/.venv/bin/python backend/record_examples.py"
+    "record:examples": "backend/.venv/bin/python backend/record_examples.py",
+    "eval:analyst": "backend/.venv/bin/python backend/evals.py"
   },
   "dependencies": {
     "animejs": "^4.3.6",

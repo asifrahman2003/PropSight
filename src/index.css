@@ -376,3 +376,45 @@ body:has([data-compare-tray]) .ps-back-to-top {
     transform: none;
   }
 }
+
+/* Orange buttons: a deeper orange sweeps in (ink text stays above 4.5:1). */
+.ps-sweep-accent {
+  background-image: linear-gradient(#e0480f, #e0480f);
+  background-position: left center;
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition:
+    background-size 340ms cubic-bezier(0.3, 0.6, 0.2, 1),
+    transform 120ms ease;
+}
+
+.ps-sweep-accent:hover:not(:disabled),
+.ps-sweep-accent:focus-visible {
+  background-size: 100% 100%;
+}
+
+.ps-sweep-accent:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* A typed "→" that nudges forward like the arrow icons. */
+.ps-arrow {
+  display: inline-block;
+  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:is(a, button):hover .ps-arrow {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-sweep-accent,
+  .ps-arrow {
+    transition: none;
+  }
+
+  .ps-sweep-accent:active:not(:disabled),
+  :is(a, button):hover .ps-arrow {
+    transform: none;
+  }
+}

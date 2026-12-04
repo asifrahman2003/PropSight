@@ -14,13 +14,13 @@ import { METRIC_COUNT } from '../data/metrics'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useSiteStats } from '../hooks/useSiteStats'
 import { marketsApi } from '../services/marketsApi'
-import type { HistoryPoint, MarketData } from '../types/market'
+import type { HistoryPoint, MarketSummary } from '../types/market'
 
 export const LandingPage = () => {
   useDocumentTitle()
   const stats = useSiteStats()
   const { isSaved, toggleSavedMarket } = useWatchlist()
-  const [featured, setFeatured] = useState<MarketData[]>([])
+  const [featured, setFeatured] = useState<MarketSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [rateHistory, setRateHistory] = useState<HistoryPoint[]>([])

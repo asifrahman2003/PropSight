@@ -14,7 +14,7 @@ import { AskMark } from '../components/layout/Navbar'
 import recordedExamples from '../data/analystExamples.json'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { fmtDay } from '../lib/format'
-import { agentApi, type AgentEvent, type AgentStatus, type ChatTurn } from '../services/agentApi'
+import { agentApi, type AgentEvals, type AgentEvent, type AgentStatus, type ChatTurn } from '../services/agentApi'
 import { ApiError } from '../services/apiClient'
 
 /* Types ----------------------------------------------------------------- */
@@ -150,6 +150,7 @@ export const AskPage = () => {
   useDocumentTitle('Ask PropSight, the AI housing market analyst')
   const [status, setStatus] = useState<AgentStatus | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
+  const [evals, setEvals] = useState<AgentEvals | null>(null)
   const [turns, setTurns] = useState<Turn[]>(loadConversation)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -169,6 +170,20 @@ export const AskPage = () => {
   useEffect(() => {
     refreshStatus()
   }, [refreshStatus])
+
+  useEffect(() => {
+    let cancelled = false
+    agentApi
+      .getEvals()
+      .then((result) => {
+        if (!cancelled) setEvals(result)
+      })
+      // Optional: the rail simply leaves the panel out.
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(turns))
@@ -470,6 +485,21 @@ export const AskPage = () => {
             ))}
           </RailPanel>
         )}
+        {evals ? (
+          <RailPanel label="Tested">
+            <Link to="/methodology#evals" className="ps-focus group flex items-center justify-between gap-3 px-[18px] py-3.5 hover:bg-ps-field">
+              <span className="flex flex-col gap-0.5">
+                <span className="ps-mono text-[28px] leading-none">
+                  {evals.passed}/{evals.cases}
+                </span>
+                <span className="text-[13px] text-ps-ink-2">graded questions passed · {fmtDay(evals.ranAt)}</span>
+              </span>
+              <span className="ps-arrow ps-mono text-sm" aria-hidden="true">
+                →
+              </span>
+            </Link>
+          </RailPanel>
+        ) : null}
         <p className="ps-mono text-xs leading-relaxed text-ps-muted">
           Answers use only figures from the lookups shown. For research and educational use; not investment advice.
         </p>
@@ -559,7 +589,7 @@ function Composer({
         type="submit"
         disabled={disabled || busy || !value.trim()}
         aria-label="Ask"
-        className={`ps-focus flex h-12 shrink-0 items-center justify-center gap-2.5 border border-ps-ink bg-ps-accent font-semibold text-ps-ink transition hover:brightness-95 ps-press disabled:cursor-not-allowed disabled:bg-ps-track disabled:text-ps-muted ${
+        className={`ps-focus flex h-12 shrink-0 items-center justify-center gap-2.5 border border-ps-ink bg-ps-accent font-semibold text-ps-ink transition ps-sweep-accent disabled:cursor-not-allowed disabled:bg-ps-track disabled:text-ps-muted ${
           large ? 'px-[22px]' : 'w-12 sm:w-auto sm:px-[22px]'
         }`}
       >

@@ -3,7 +3,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { METRIC_GROUPS } from '../../data/metrics'
 import { fmtMonth } from '../../lib/format'
-import type { MarketData } from '../../types/market'
+import type { MarketSummary } from '../../types/market'
 import type { HistoryPoint } from '../../types/market'
 import { AskMark } from '../layout/Navbar'
 import { Container } from '../ui/primitives'
@@ -75,7 +75,7 @@ export function Hero({ mortgageRate, rateObservedAt, rateHistory, marketCount, m
             </label>
             <button
               type="submit"
-              className="ps-focus flex h-[56px] items-center justify-center gap-2.5 border border-t-0 border-ps-ink bg-ps-accent px-6 text-base font-semibold text-ps-ink hover:brightness-95 ps-press sm:h-[60px] sm:border-l-0 sm:border-t"
+              className="ps-focus flex h-[56px] items-center justify-center gap-2.5 border border-t-0 border-ps-ink bg-ps-accent px-6 text-base font-semibold text-ps-ink ps-sweep-accent sm:h-[60px] sm:border-l-0 sm:border-t"
             >
               Explore markets <ArrowRight size={18} aria-hidden="true" />
             </button>
@@ -212,7 +212,7 @@ export function FeaturedMarkets({
   isSaved,
   onToggleSave,
 }: {
-  markets: MarketData[]
+  markets: MarketSummary[]
   loading: boolean
   error: string | null
   totalCount: number | null
@@ -399,7 +399,7 @@ export function CtaBand({ marketCount }: { marketCount: number | null }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link to="/explore" className="ps-focus flex h-[52px] items-center gap-2.5 bg-ps-accent px-6 font-semibold text-ps-ink hover:brightness-95 ps-press">
+            <Link to="/explore" className="ps-focus flex h-[52px] items-center gap-2.5 bg-ps-accent px-6 font-semibold text-ps-ink ps-sweep-accent">
               Browse markets <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <Link to="/map" className="ps-focus flex h-[52px] items-center gap-2.5 border border-ps-dark-text px-6 font-medium hover:bg-white hover:text-ps-ink">

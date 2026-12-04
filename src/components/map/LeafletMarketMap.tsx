@@ -2,11 +2,11 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Minus, Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import type { MarketData } from '../../types/market'
+import type { MarketSummary } from '../../types/market'
 import { BAND_COLORS, bandOf, mapMetricLayers, type MapMetricLayer } from '../../utils/mapLayers'
 
 type Props = {
-  markets: MarketData[]
+  markets: MarketSummary[]
   metricLayer: MapMetricLayer
   selectedId: string | null
   onSelect: (id: string | null) => void
@@ -107,7 +107,7 @@ export const LeafletMarketMap = ({ markets, metricLayer, selectedId, onSelect }:
              <span class="ps-map-callout__eyebrow">Selected</span>
              <strong>${escapeHtml(name)}</strong>
              <span>${escapeHtml(layer.label)} <b>${escapeHtml(shown)}</b></span>
-             <a href="/market/${encodeURIComponent(market.id)}">Open dashboard →</a>
+             <a href="/market/${encodeURIComponent(market.id)}">Open dashboard <span className="ps-arrow" aria-hidden="true">→</span></a>
            </div>`,
           { className: 'ps-map-popup', closeButton: false, offset: [0, -2] },
         )

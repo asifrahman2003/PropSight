@@ -30,7 +30,21 @@ export type AgentEvent =
       costUsd: number
     }
 
+/** GET /agent/evals: the latest graded run of the analyst (backend/evals.py). */
+export type AgentEvals = {
+  ranAt: string
+  model: string
+  cases: number
+  passed: number
+  passRate: number
+  costUsd: number
+  byCategory: Record<string, string>
+  results: { id: string; category: string; question: string; passed: boolean; checks: string[]; lookups: number }[]
+}
+
 export const agentApi = {
+  getEvals: (): Promise<AgentEvals> => apiRequest<AgentEvals>('/agent/evals'),
+
   getStatus: (): Promise<AgentStatus> =>
     hasApiBaseUrl
       ? apiRequest<AgentStatus>('/agent/status')

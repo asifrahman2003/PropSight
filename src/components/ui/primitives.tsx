@@ -121,7 +121,7 @@ export const LiveDot = ({ size = 8 }: { size?: number }) => (
 
 type Variant = "primary" | "dark" | "outline" | "ghost";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-ps-accent text-ps-ink border border-ps-ink font-semibold hover:brightness-95 ps-press",
+  primary: "bg-ps-accent text-ps-ink border border-ps-ink font-semibold ps-sweep-accent",
   dark: "bg-ps-ink text-white border border-ps-ink font-semibold ps-sweep-dark",
   outline: "bg-transparent text-ps-ink border border-ps-ink font-medium ps-sweep",
   ghost: "bg-transparent text-ps-ink-2 border border-ps-line-strong hover:border-ps-ink",

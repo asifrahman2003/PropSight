@@ -1,13 +1,13 @@
 import { ArrowRight, Bookmark } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { changeColor, fmtChange, fmtPct, fmtUSD } from '../../lib/format'
-import type { MarketData } from '../../types/market'
+import type { MarketSummary } from '../../types/market'
 
 /** Upper end of the rent-to-price gauge, in %. */
 const GAUGE_MAX = 10
 
 type Props = {
-  market: MarketData
+  market: MarketSummary
   /** 1-based position, shown as "MKT-01". */
   index?: number
   saved?: boolean
