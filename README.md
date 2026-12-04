@@ -31,7 +31,7 @@ PropSight is a React-based PropTech analytics platform for exploring U.S. housin
   return, and opens any result in the calculator
 - Ask PropSight: an AI analyst (Claude Haiku 5.5) that answers questions by
   calling PropSight's own data tools, cites the source of every figure, and
-  links each city it names
+  links each city it names; visitors can try it without an account
 - Compare markets page (2 to 4 markets side-by-side)
 - Leaflet map with pan/zoom, market markers, coordinates, and GeoJSON-style features
 - Investment calculator page:
@@ -115,6 +115,8 @@ printed by the newest terminal process.
 | `ANTHROPIC_API_KEY` | unset | Enables the AI analyst; without it `/agent/chat` returns 503 |
 | `PROPSIGHT_AGENT_DAILY_LIMIT` | `20` | AI analyst questions per signed-in user per day (UTC) |
 | `PROPSIGHT_AGENT_GLOBAL_DAILY_LIMIT` | `200` | AI analyst questions per day for all users combined |
+| `PROPSIGHT_AGENT_GUEST_DAILY_LIMIT` | `3` | Questions per visitor per day without an account (by hashed IP; `0` requires sign-in) |
+| `PROPSIGHT_AGENT_GUEST_POOL_DAILY_LIMIT` | `30` | Questions per day for all guests combined |
 | `PROPSIGHT_AGENT_MODEL` | `claude-haiku-5-5` | Model the analyst uses |
 | `PROPSIGHT_AGENT_EFFORT` | `medium` | Reasoning effort (`low`, `medium`, `high`) |
 
@@ -167,9 +169,13 @@ over server-sent events, with each tool call shown as it happens.
 - **Grounding:** the system prompt requires every number to come from a tool
   result and to be cited; tool results are treated as data, not instructions.
 - **Cost control:** Claude Haiku 5.5 with prompt caching (about $0.002 per
-  question), sign-in required, a per-user and an all-user daily question cap,
-  and a budget of 12 lookups per answer, after which the analyst must answer
-  with the data it has. Each answer's cost is recorded in `agent_usage`.
+  question), daily question caps (3 per guest by hashed IP, 20 per account,
+  a shared guest allowance, and an all-user cap), and a budget of 12 lookups
+  per answer, after which the analyst must answer with the data it has. Each
+  answer's cost is recorded in `agent_usage`.
+- **Saved examples:** `npm run record:examples` asks the suggested questions
+  once and saves the real answers to `src/data/analystExamples.json`, so the
+  suggestion cards answer instantly without using anyone's questions.
 - **Tests** use a scripted fake client, so they run offline at no cost.
 
 Set `ANTHROPIC_API_KEY` to enable it; see the environment variables above.

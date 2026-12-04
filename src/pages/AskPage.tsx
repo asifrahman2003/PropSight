@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { SectionHeading } from '../components/shared/SectionHeading'
+import recordedExamples from '../data/analystExamples.json'
 import { agentApi, type AgentEvent, type AgentStatus, type ChatTurn } from '../services/agentApi'
 import { ApiError } from '../services/apiClient'
 
@@ -22,7 +23,38 @@ type TextPart = { kind: 'text'; text: string }
 
 type Turn =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; parts: Array<ToolPart | TextPart>; error?: string; costUsd?: number; done: boolean }
+  | {
+      role: 'assistant'
+      parts: Array<ToolPart | TextPart>
+      error?: string
+      costUsd?: number
+      done: boolean
+      /** Set for a saved example answer: the day it was recorded. */
+      recordedAt?: string
+    }
+
+/** Real answers saved by `npm run record:examples` (backend/record_examples.py). */
+type RecordedExample = {
+  question: string
+  costUsd: number
+  parts: Array<
+    | TextPart
+    | {
+        kind: 'tool'
+        id: string
+        name: string
+        label: string
+        input: Record<string, unknown>
+        ok: boolean
+        result?: string | null
+      }
+  >
+}
+
+const RECORDED = recordedExamples as unknown as {
+  recordedAt: string | null
+  examples: RecordedExample[]
+}
 
 const STORAGE_KEY = 'propsight.ask.conversation'
 
@@ -57,6 +89,16 @@ const describeInput = (input: Record<string, unknown>) =>
     .slice(0, 4)
     .map(([key, value]) => `${key.replace(/_/g, ' ')}: ${String(value)}`)
     .join(', ')
+
+const exampleFor = (question: string) =>
+  RECORDED.recordedAt ? RECORDED.examples.find((example) => example.question === question) : undefined
+
+const formatDay = (day: string) =>
+  new Date(`${day}T00:00:00`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
 
 const assistantText = (turn: Turn) =>
   turn.role === 'assistant'
@@ -239,6 +281,33 @@ export const AskPage = () => {
     }
   }
 
+  // A saved answer appears instantly and costs no question; follow-ups are live.
+  const showExample = (example: RecordedExample) =>
+    setTurns((current) => [
+      ...current,
+      { role: 'user', text: example.question },
+      {
+        role: 'assistant',
+        done: true,
+        costUsd: example.costUsd,
+        recordedAt: RECORDED.recordedAt ?? undefined,
+        parts: example.parts.map((part) =>
+          part.kind === 'text'
+            ? part
+            : {
+                kind: 'tool',
+                id: part.id,
+                label: part.label,
+                detail: describeInput(part.input),
+                state: part.ok ? 'ok' : 'error',
+                name: part.name,
+                input: part.input,
+                result: part.result ?? undefined,
+              },
+        ),
+      },
+    ])
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void ask(input)
@@ -253,7 +322,9 @@ export const AskPage = () => {
 
   const remaining =
     status?.usedToday != null ? Math.max(0, status.dailyLimit - status.usedToday) : null
-  const canAsk = Boolean(status?.available && status.signedIn && remaining !== 0)
+  const canAsk = Boolean(
+    status?.available && (status.signedIn || status.guest) && remaining !== 0,
+  )
   // Say why the box is disabled, rather than always asking to sign in.
   const placeholder = canAsk
     ? 'Ask about prices, rents, deals, forecasts...'
@@ -261,9 +332,11 @@ export const AskPage = () => {
       ? 'Loading...'
       : !status.available
         ? 'The AI analyst is not available on this server'
-        : !status.signedIn
-          ? 'Sign in to ask a question'
-          : "You've used today's questions; they reset at midnight UTC"
+        : status.guest
+          ? `You've used today's guest questions; sign in for ${status.signedInDailyLimit} a day`
+          : !status.signedIn
+            ? 'Sign in to ask a question'
+            : "You've used today's questions; they reset at midnight UTC"
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -279,28 +352,51 @@ export const AskPage = () => {
         <Notice tone="info">
           The AI analyst isn't set up on this server yet. The rest of PropSight works as usual.
         </Notice>
+      ) : status?.guest ? (
+        <Notice tone="info">
+          {remaining === 0 ? (
+            <>You've used today's {status.dailyLimit} guest questions. </>
+          ) : (
+            <>
+              No account needed: try {status.dailyLimit} questions a day as a guest.{' '}
+            </>
+          )}
+          <Link to="/login" className="font-semibold text-white underline underline-offset-2">
+            Sign in
+          </Link>{' '}
+          for {status.signedInDailyLimit} a day.
+        </Notice>
       ) : status && !status.signedIn ? (
         <Notice tone="info">
           <Link to="/login" className="font-semibold text-white underline underline-offset-2">
             Sign in
           </Link>{' '}
-          to ask questions. Each account gets {status.dailyLimit} questions a day.
+          to ask questions. Each account gets {status.signedInDailyLimit} questions a day.
         </Notice>
       ) : null}
 
       {turns.length === 0 ? (
         <section className="grid gap-2 sm:grid-cols-2">
-          {SUGGESTIONS.map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              disabled={!canAsk}
-              onClick={() => void ask(suggestion)}
-              className="rounded-[8px] border border-white/10 bg-black p-4 text-left text-sm text-zinc-300 transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {suggestion}
-            </button>
-          ))}
+          {SUGGESTIONS.map((suggestion) => {
+            const example = exampleFor(suggestion)
+
+            return (
+              <button
+                key={suggestion}
+                type="button"
+                disabled={!example && !canAsk}
+                onClick={() => (example ? showExample(example) : void ask(suggestion))}
+                className="rounded-[8px] border border-white/10 bg-black p-4 text-left text-sm text-zinc-300 transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {suggestion}
+                {example ? (
+                  <span className="mt-2 block text-[11px] text-zinc-600">
+                    Saved answer · no question used
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
         </section>
       ) : (
         <section className="space-y-5">
@@ -353,7 +449,9 @@ export const AskPage = () => {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] text-zinc-600">
           <span>
             {status?.model ? `${status.model} · ` : ''}
-            {remaining != null ? `${remaining} of ${status?.dailyLimit} questions left today · ` : ''}
+            {remaining != null
+              ? `${remaining} of ${status?.dailyLimit} ${status?.guest ? 'guest ' : ''}questions left today · `
+              : ''}
             Not financial advice
           </span>
           {turns.length > 0 && !busy ? (
@@ -429,7 +527,11 @@ const AssistantTurn = ({ turn }: { turn: Extract<Turn, { role: 'assistant' }> })
 
       {turn.done && !turn.error && turn.costUsd != null ? (
         <p className="mt-4 border-t border-white/5 pt-2 text-[11px] text-zinc-600">
+          {turn.recordedAt
+            ? `Saved answer, recorded ${formatDay(turn.recordedAt)} · `
+            : ''}
           {lookups} data lookup{lookups === 1 ? '' : 's'} · cost ${turn.costUsd.toFixed(4)}
+          {turn.recordedAt ? ' · ask your own question below to see it work live' : ''}
         </p>
       ) : null}
     </article>

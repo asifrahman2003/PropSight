@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -32,6 +33,7 @@ from database import (
     get_data_source_status,
     save_market_for_user,
     search_markets,
+    utc_day,
 )
 from deal_finder import SORT_KEYS, DealAssumptions, find_deals
 from forecasting import build_forecast
@@ -44,6 +46,13 @@ DEFAULT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 # everyone combined, so a busy day cannot run past the API budget.
 AGENT_DAILY_LIMIT = int(os.environ.get("PROPSIGHT_AGENT_DAILY_LIMIT", "20"))
 AGENT_GLOBAL_DAILY_LIMIT = int(os.environ.get("PROPSIGHT_AGENT_GLOBAL_DAILY_LIMIT", "200"))
+# Visitors can try the analyst without an account: a few questions each per
+# day, from a shared guest allowance that leaves room under the global limit
+# for signed-in users. Set the per-guest limit to 0 to require sign-in.
+AGENT_GUEST_DAILY_LIMIT = int(os.environ.get("PROPSIGHT_AGENT_GUEST_DAILY_LIMIT", "3"))
+AGENT_GUEST_POOL_DAILY_LIMIT = int(
+    os.environ.get("PROPSIGHT_AGENT_GUEST_POOL_DAILY_LIMIT", "30")
+)
 AGENT_MAX_MESSAGES = 20
 AGENT_MAX_USER_CHARS = 2_000
 AGENT_MAX_ASSISTANT_CHARS = 8_000
@@ -385,27 +394,47 @@ def create_app() -> Flask:
         }
         return jsonify(forecast)
 
+    def agent_asker() -> tuple[str, int, bool] | None:
+        """Who is asking: (usage id, daily limit, is guest); None if not allowed."""
+        user = get_current_user()
+
+        if user is not None:
+            return str(user["id"]), AGENT_DAILY_LIMIT, False
+
+        if AGENT_GUEST_DAILY_LIMIT <= 0:
+            return None
+
+        # Guests are counted by IP address. Only a hash is stored, and it
+        # includes the day, so the same visitor cannot be linked across days.
+        client_ip = request.remote_addr or "unknown"
+        digest = hashlib.sha256(f"{utc_day()}|{client_ip}".encode()).hexdigest()[:24]
+        return f"guest:{digest}", AGENT_GUEST_DAILY_LIMIT, True
+
     @app.get("/agent/status")
     def agent_status():
-        user = get_current_user()
-        used = agent_questions_today(user["id"])["user"] if user else None
+        asker = agent_asker()
+        used = agent_questions_today(asker[0])["user"] if asker else None
 
         return jsonify(
             {
                 "available": agent_available(),
                 "model": ANALYST_MODEL,
-                "signedIn": user is not None,
-                "dailyLimit": AGENT_DAILY_LIMIT,
+                "signedIn": asker is not None and not asker[2],
+                "guest": asker is not None and asker[2],
+                "dailyLimit": asker[1] if asker else 0,
+                "signedInDailyLimit": AGENT_DAILY_LIMIT,
                 "usedToday": used,
             }
         )
 
     @app.post("/agent/chat")
     def agent_chat():
-        user = get_current_user()
+        asker = agent_asker()
 
-        if user is None:
+        if asker is None:
             return jsonify({"error": "Sign in to ask the AI analyst."}), 401
+
+        usage_id, daily_limit, is_guest = asker
 
         if not agent_available():
             return jsonify({"error": "The AI analyst is not set up on this server."}), 503
@@ -415,11 +444,21 @@ def create_app() -> Flask:
         if problem:
             return jsonify({"error": problem}), 400
 
-        used = agent_questions_today(user["id"])
+        used = agent_questions_today(usage_id)
 
-        if used["user"] >= AGENT_DAILY_LIMIT:
+        if used["user"] >= daily_limit:
             return too_many_requests(
-                f"You've used today's {AGENT_DAILY_LIMIT} questions. They reset at midnight UTC.",
+                f"You've used today's {daily_limit} guest questions. Sign in for "
+                f"{AGENT_DAILY_LIMIT} a day, or come back after midnight UTC."
+                if is_guest
+                else f"You've used today's {daily_limit} questions. They reset at midnight UTC.",
+                60 * 60,
+            )
+
+        if is_guest and used["guests"] >= AGENT_GUEST_POOL_DAILY_LIMIT:
+            return too_many_requests(
+                "Guest questions are used up for today. Sign in to keep asking, "
+                "or come back after midnight UTC.",
                 60 * 60,
             )
 
@@ -430,8 +469,8 @@ def create_app() -> Flask:
             )
 
         # Count the question up front, so parallel requests cannot exceed the cap.
-        record_agent_usage(user["id"], questions=1)
-        user_id = user["id"]
+        record_agent_usage(usage_id, questions=1)
+        user_id = usage_id
 
         def events():
             for event in run_analyst(history):

@@ -4,7 +4,11 @@ export type AgentStatus = {
   available: boolean
   model: string
   signedIn: boolean
+  /** Asking without an account, with a smaller daily allowance. */
+  guest: boolean
   dailyLimit: number
+  /** What an account gets, for "sign in for more". */
+  signedInDailyLimit: number
   usedToday: number | null
 }
 
@@ -34,7 +38,9 @@ export const agentApi = {
           available: false,
           model: '',
           signedIn: false,
+          guest: false,
           dailyLimit: 0,
+          signedInDailyLimit: 0,
           usedToday: null,
         }),
 

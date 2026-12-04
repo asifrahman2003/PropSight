@@ -16,7 +16,8 @@
     "test:api": "backend/.venv/bin/python -m unittest discover backend/tests",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "record:examples": "backend/.venv/bin/python backend/record_examples.py"
   },
   "dependencies": {
     "animejs": "^4.3.6",

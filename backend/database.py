@@ -1852,18 +1852,30 @@ def utc_day() -> str:
 
 
 def agent_questions_today(user_id: str) -> dict[str, int]:
-    """Questions asked today (UTC) by this user and by everyone."""
+    """Questions asked today (UTC) by this user, by all guests, and by everyone.
+
+    Guests are stored with ids starting ``guest:`` (see app.agent_asker).
+    """
     with database_connection() as connection:
         mine = connection.execute(
             "SELECT questions FROM agent_usage WHERE day = ? AND user_id = ?",
-            (utc_day(), user_id),
+            (utc_day(), str(user_id)),
         ).fetchone()
-        everyone = connection.execute(
-            "SELECT COALESCE(SUM(questions), 0) AS total FROM agent_usage WHERE day = ?",
+        totals = connection.execute(
+            """
+            SELECT COALESCE(SUM(questions), 0) AS total,
+                   COALESCE(SUM(CASE WHEN user_id LIKE 'guest:%' THEN questions ELSE 0 END), 0)
+                       AS guests
+            FROM agent_usage WHERE day = ?
+            """,
             (utc_day(),),
         ).fetchone()
 
-    return {"user": int(mine["questions"]) if mine else 0, "all": int(everyone["total"])}
+    return {
+        "user": int(mine["questions"]) if mine else 0,
+        "guests": int(totals["guests"]),
+        "all": int(totals["total"]),
+    }
 
 
 def record_agent_usage(

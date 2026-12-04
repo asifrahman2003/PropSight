@@ -22,6 +22,7 @@ from tests.support import use_fresh_database  # noqa: E402
 RESET_DATABASE = use_fresh_database()
 
 import app as app_module  # noqa: E402
+import database  # noqa: E402
 from app import create_app  # noqa: E402
 from database import (  # noqa: E402
     agent_questions_today,
@@ -53,6 +54,11 @@ class PropSightApiTestCase(unittest.TestCase):
     def tearDownClass(cls) -> None:
         RESET_DATABASE()
         TEST_DB_DIR.cleanup()
+
+    def setUp(self) -> None:
+        # Analyst limits count today's questions; start every test at zero.
+        with database.database_connection() as connection:
+            connection.execute("DELETE FROM agent_usage")
 
     def register_user(self, email: str) -> dict[str, object]:
         response = self.client.post(
@@ -402,16 +408,101 @@ class PropSightApiTestCase(unittest.TestCase):
         self.assertFalse(payload["available"])
         self.assertFalse(payload["signedIn"])
 
-    def test_agent_chat_requires_sign_in_and_a_key(self) -> None:
-        question = {"messages": [{"role": "user", "content": "Hi"}]}
-        self.assertEqual(self.client.post("/agent/chat", json=question).status_code, 401)
+    def test_agent_status_for_guests_and_accounts(self) -> None:
+        guest = self.client.get("/agent/status").get_json()
+        self.assertTrue(guest["guest"])
+        self.assertFalse(guest["signedIn"])
+        self.assertEqual(guest["dailyLimit"], app_module.AGENT_GUEST_DAILY_LIMIT)
+        self.assertEqual(guest["usedToday"], 0)
+        self.assertEqual(guest["signedInDailyLimit"], app_module.AGENT_DAILY_LIMIT)
 
-        token = self.register_user("agent-nokey@example.com")["token"]
+        token = self.register_user("agent-status@example.com")["token"]
+        member = self.client.get(
+            "/agent/status", headers={"Authorization": f"Bearer {token}"}
+        ).get_json()
+        self.assertFalse(member["guest"])
+        self.assertTrue(member["signedIn"])
+        self.assertEqual(member["dailyLimit"], app_module.AGENT_DAILY_LIMIT)
+
+    def test_agent_chat_needs_a_key(self) -> None:
+        question = {"messages": [{"role": "user", "content": "Hi"}]}
+
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
-            response = self.client.post(
+            response = self.client.post("/agent/chat", json=question)
+
+        self.assertEqual(response.status_code, 503)
+
+    def test_guests_can_ask_a_few_questions(self) -> None:
+        def fake_analyst(history):
+            yield {"type": "text", "text": "Phoenix looks steady."}
+            yield {"type": "done", "stopReason": "end_turn",
+                   "usage": {"input": 100, "output": 20, "cache_write": 0, "cache_read": 0},
+                   "costUsd": 0.00002}
+
+        question = {"messages": [{"role": "user", "content": "How is Phoenix?"}]}
+        visitor = {"REMOTE_ADDR": "203.0.113.7"}
+
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}), patch(
+            "app.run_analyst", fake_analyst
+        ):
+            for _ in range(app_module.AGENT_GUEST_DAILY_LIMIT):
+                response = self.client.post("/agent/chat", json=question, environ_base=visitor)
+                self.assertEqual(response.status_code, 200, response.get_data(as_text=True)[:200])
+                response.get_data()
+
+            over = self.client.post("/agent/chat", json=question, environ_base=visitor)
+            other_visitor = self.client.post(
+                "/agent/chat", json=question, environ_base={"REMOTE_ADDR": "198.51.100.4"}
+            )
+
+        self.assertEqual(over.status_code, 429)
+        self.assertIn("Sign in", over.get_json()["error"])
+        # Limits are per visitor.
+        self.assertEqual(other_visitor.status_code, 200)
+
+        status = self.client.get("/agent/status", environ_base=visitor).get_json()
+        self.assertEqual(status["usedToday"], app_module.AGENT_GUEST_DAILY_LIMIT)
+
+        # Only a hash of the address is stored.
+        with database.database_connection() as connection:
+            ids = [row["user_id"] for row in connection.execute("SELECT user_id FROM agent_usage").fetchall()]
+        self.assertTrue(all(i.startswith("guest:") for i in ids))
+        self.assertFalse(any("203.0.113.7" in i for i in ids))
+
+    def test_guest_allowance_is_shared_and_leaves_room_for_accounts(self) -> None:
+        for index in range(app_module.AGENT_GUEST_POOL_DAILY_LIMIT):
+            record_agent_usage(f"guest:other-{index}", questions=1)
+
+        question = {"messages": [{"role": "user", "content": "Hi"}]}
+        token = self.register_user("agent-pool@example.com")["token"]
+
+        def fake_analyst(history):
+            yield {"type": "done", "stopReason": "end_turn",
+                   "usage": {"input": 1, "output": 1, "cache_write": 0, "cache_read": 0},
+                   "costUsd": 0.0}
+
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}), patch(
+            "app.run_analyst", fake_analyst
+        ):
+            guest = self.client.post("/agent/chat", json=question)
+            member = self.client.post(
                 "/agent/chat", json=question, headers={"Authorization": f"Bearer {token}"}
             )
-        self.assertEqual(response.status_code, 503)
+            member.get_data()
+
+        self.assertEqual(guest.status_code, 429)
+        self.assertIn("Guest questions are used up", guest.get_json()["error"])
+        self.assertEqual(member.status_code, 200)
+
+    def test_guest_access_can_be_turned_off(self) -> None:
+        with patch.object(app_module, "AGENT_GUEST_DAILY_LIMIT", 0):
+            response = self.client.post(
+                "/agent/chat", json={"messages": [{"role": "user", "content": "Hi"}]}
+            )
+            status = self.client.get("/agent/status").get_json()
+
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(status["guest"])
 
     def test_agent_chat_validates_history(self) -> None:
         token = self.register_user("agent-validate@example.com")["token"]

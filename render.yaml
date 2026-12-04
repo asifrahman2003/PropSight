@@ -24,3 +24,7 @@ services:
         sync: false # a separate key for the deployed app (e.g. propsight-render)
       - key: PROPSIGHT_AGENT_GLOBAL_DAILY_LIMIT
         value: "50" # about $0.10/day at most; the Anthropic spend limit is the backstop
+      - key: PROPSIGHT_AGENT_GUEST_DAILY_LIMIT
+        value: "3" # questions per visitor without an account; "0" requires sign-in
+      - key: PROPSIGHT_AGENT_GUEST_POOL_DAILY_LIMIT
+        value: "30" # all guests combined, leaving room under the global limit for accounts

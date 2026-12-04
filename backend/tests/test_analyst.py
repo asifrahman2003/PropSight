@@ -113,6 +113,32 @@ class AnalystTestCase(unittest.TestCase):
         self.assertIn("phoenix-az", result["content"])
         self.assertNotIn("is_error", result)
 
+    def test_recorded_examples_keep_lookups_and_text(self) -> None:
+        from record_examples import QUESTIONS, record
+
+        client = FakeClient(
+            reply(tool_block("t1", "search_markets", {"query": "phoenix"}), stop="tool_use"),
+            reply(text_block("Phoenix rents "), text_block("are steady.")),
+        )
+        example = record("How is Phoenix?", client)
+
+        self.assertEqual([part["kind"] for part in example["parts"]], ["tool", "text"])
+        tool = example["parts"][0]
+        self.assertEqual((tool["name"], tool["label"], tool["ok"]), ("search_markets", "Searching markets", True))
+        self.assertIn("phoenix-az", tool["result"])
+        self.assertEqual(example["parts"][1]["text"], "Phoenix rents are steady.")
+
+        # The page's suggestion cards look examples up by exact question text.
+        page = (Path(__file__).resolve().parents[2] / "src" / "pages" / "AskPage.tsx").read_text()
+        for question in QUESTIONS:
+            self.assertIn(json.dumps(question)[1:-1].replace("\\'", "'"), page.replace("\\'", "'"))
+
+    def test_recording_refuses_a_failed_answer(self) -> None:
+        from record_examples import record
+
+        with self.assertRaises(RuntimeError):
+            record("Hi", FakeClient(reply(stop="refusal")))
+
     def test_request_uses_caching_and_streaming_tools(self) -> None:
         client = FakeClient(reply(text_block("Hi.")))
         list(run_analyst(QUESTION, client))
