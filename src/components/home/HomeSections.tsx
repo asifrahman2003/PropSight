@@ -5,7 +5,7 @@ import { METRIC_GROUPS } from '../../data/metrics'
 import { fmtMonth } from '../../lib/format'
 import type { MarketSummary } from '../../types/market'
 import type { HistoryPoint } from '../../types/market'
-import { AskMark } from '../layout/Navbar'
+import { AiTag, AskMark } from '../layout/Navbar'
 import { Container } from '../ui/primitives'
 import { Reveal } from '../ui/Reveal'
 import { HomeMarketCard, MarketCardSkeleton } from './MarketCard'
@@ -364,7 +364,7 @@ export function AnalystBand() {
             to="/ask"
             className="ps-focus flex h-[52px] w-fit items-center gap-2.5 border border-ps-ink bg-ps-ink px-6 font-semibold text-white ps-sweep-dark"
           >
-            <AskMark /> Ask PropSight
+            <AskMark /> Ask PropSight <AiTag />
           </Link>
         </div>
         <ul className="flex min-w-0 flex-[1_1_420px] flex-col border border-ps-ink bg-ps-field">

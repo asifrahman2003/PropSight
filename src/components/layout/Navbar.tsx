@@ -43,6 +43,15 @@ export function AskMark({ size = 16 }: { size?: number }) {
   )
 }
 
+/** Small "AI" label next to Ask PropSight; follows the text colour on light or dark buttons. */
+export function AiTag() {
+  return (
+    <span className="ps-mono border border-current px-1 py-0.5 text-[10px] font-medium leading-none tracking-[0.1em] opacity-80">
+      AI
+    </span>
+  )
+}
+
 const Dot = () => <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-ps-accent" />
 
 export function Navbar({ onOpenSearch }: { onOpenSearch: () => void }) {
@@ -97,7 +106,7 @@ export function Navbar({ onOpenSearch }: { onOpenSearch: () => void }) {
 
       {/* Main bar */}
       <nav aria-label="Primary" className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-6 pl-5 pr-3 md:px-10">
-        <div className="flex h-16 items-center gap-10">
+        <div className="flex h-16 items-center gap-6 xl:gap-10">
           <Link to="/" aria-label="PropSight home" className="ps-focus flex items-center gap-2.5">
             <Logo />
             <span className="text-[19px] font-semibold tracking-[-0.02em]">PropSight</span>
@@ -113,7 +122,7 @@ export function Navbar({ onOpenSearch }: { onOpenSearch: () => void }) {
                 to={link.to}
                 className={({ isActive }) =>
                   [
-                    'ps-focus flex h-16 items-center px-3.5 text-sm transition-colors',
+                    'ps-focus flex h-16 items-center px-2.5 text-sm transition-colors xl:px-3.5',
                     isActive
                       ? 'font-semibold text-ps-ink shadow-[inset_0_-3px_0_var(--ps-accent)]'
                       : 'font-medium text-ps-muted hover:text-ps-ink',
@@ -147,13 +156,14 @@ export function Navbar({ onOpenSearch }: { onOpenSearch: () => void }) {
           <NavLink
             to="/ask"
             className={({ isActive }) =>
-              `ps-focus hidden h-10 items-center gap-2 border border-ps-ink px-3.5 text-sm font-medium md:flex ${
+              `ps-focus hidden h-10 items-center gap-2 whitespace-nowrap border border-ps-ink px-3.5 text-sm font-medium md:flex ${
                 isActive ? 'bg-ps-ink text-white' : 'ps-sweep'
               }`
             }
           >
             <AskMark />
             Ask PropSight
+            <AiTag />
           </NavLink>
           {user ? (
             <div className="hidden items-center gap-1 sm:flex">
@@ -173,7 +183,7 @@ export function Navbar({ onOpenSearch }: { onOpenSearch: () => void }) {
           ) : (
             <Link
               to="/login"
-              className="ps-focus hidden h-10 items-center bg-ps-ink px-[18px] text-sm font-semibold text-white ps-sweep-dark sm:flex"
+              className="ps-focus hidden h-10 items-center whitespace-nowrap bg-ps-ink px-[18px] text-sm font-semibold text-white ps-sweep-dark sm:flex"
             >
               Sign in
             </Link>
@@ -292,6 +302,7 @@ function MobileMenu({
         >
           <AskMark />
           Ask PropSight
+          <AiTag />
         </Link>
         {userName ? (
           <button
