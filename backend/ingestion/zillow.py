@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from ingestion.models import IngestionResult, SourceObservation
+from ingestion.names import place_match_key
 
 
 DATE_COLUMN_PATTERN = re.compile(r"^\d{4}-\d{2}(-\d{2})?$")
@@ -16,7 +17,14 @@ def parse_zillow_csv(
     region_type: str = "market",
     limit_rows: int | None = None,
     region_names: set[str] | None = None,
+    region_keys: set[tuple[str, str]] | None = None,
 ) -> tuple[list[SourceObservation], IngestionResult]:
+    """Parse a Zillow wide CSV into observations.
+
+    Filter rows with ``region_names`` (lowercase "city" or "city:st" strings,
+    used by the ingest CLI) or ``region_keys`` (``place_match_key`` tuples,
+    which also match spelling variants such as "St." and "Saint").
+    """
     observations: list[SourceObservation] = []
     regions: set[str] = set()
     notes: list[str] = []
@@ -48,6 +56,12 @@ def parse_zillow_csv(
 
             if not region_name:
                 notes.append(f"Skipped row {row_index + 1}: missing region name.")
+                continue
+
+            if (
+                region_keys is not None
+                and place_match_key(region_name, state) not in region_keys
+            ):
                 continue
 
             if region_names:

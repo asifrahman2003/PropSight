@@ -23,13 +23,13 @@ const methodologySections = [
     ],
   },
   {
-    title: 'Affordability Pressure',
+    title: 'Rent Burden & Rental Vacancy',
     icon: Gauge,
-    body: 'Affordability is treated as a directional pressure score where lower values suggest greater buyer stress.',
+    body: 'Both come from the U.S. Census American Community Survey (ACS) 5-year estimates for each city.',
     bullets: [
-      'The demo score is seeded today and designed to be replaced by Census income and housing-cost data.',
-      'Future versions can blend income, home value, mortgage rates, taxes, and rent burden.',
-      'The map layer labels low affordability as cautionary pressure.',
+      'Rent burden: median gross rent as a percentage of renter household income (Census table B25071). Above 30% is considered rent-burdened.',
+      'Rental vacancy: vacant units for rent divided by renter-occupied, for-rent, and rented-but-unoccupied units.',
+      'ACS values describe a five-year window, so they are shown as a current snapshot rather than a monthly trend.',
     ],
   },
   {
@@ -38,7 +38,7 @@ const methodologySections = [
     body: 'The current forecast is intentionally simple: a three-month moving-average delta projected forward.',
     bullets: [
       'The model uses recent trend deltas from the market history.',
-      'It projects home value, rent, vacancy, and affordability for the selected horizon.',
+      'It projects home value and rent; rental vacancy and rent burden stay at their current Census values.',
       'This is a baseline, not machine learning yet, which makes it easier to audit.',
     ],
   },

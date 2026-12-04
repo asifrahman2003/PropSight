@@ -13,7 +13,11 @@ from database import (
     promote_source_observations,
     upsert_source_observations,
 )
-from ingestion.census import build_acs_place_observations, fetch_acs_place_profile
+from ingestion.census import (
+    LATEST_ACS5_YEAR,
+    build_acs_place_observations,
+    fetch_acs_place_profile,
+)
 from ingestion.catalog import build_catalog_markets
 from ingestion.hud import build_hud_fmr_observations, fetch_fair_market_rent_by_zip
 from ingestion.zillow import parse_zillow_csv
@@ -53,7 +57,7 @@ def main() -> None:
     )
     census_parser.add_argument("--state-fips", required=True)
     census_parser.add_argument("--place-fips", required=True)
-    census_parser.add_argument("--year", type=int, default=2022)
+    census_parser.add_argument("--year", type=int, default=LATEST_ACS5_YEAR)
     census_parser.add_argument("--api-key", default=os.environ.get("CENSUS_API_KEY"))
 
     hud_parser = subparsers.add_parser(

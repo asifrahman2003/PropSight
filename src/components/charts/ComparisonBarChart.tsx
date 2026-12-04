@@ -126,7 +126,7 @@ export const ComparisonBarChart = ({ markets }: ComparisonBarChartProps) => {
         </ResponsiveContainer>
       </ChartPanel>
 
-      <ChartPanel title="Yield & Vacancy" subtitle="Rent-to-Price Ratio vs Vacancy Rate">
+      <ChartPanel title="Yield & Vacancy" subtitle="Rent-to-Price Ratio vs Rental Vacancy Rate">
         <ResponsiveContainer
           width="100%"
           height="100%"
@@ -144,7 +144,7 @@ export const ComparisonBarChart = ({ markets }: ComparisonBarChartProps) => {
             />
             <Legend wrapperStyle={legendStyle} />
             <Bar dataKey="rentToPrice" name="Rent-to-Price %" fill="#818cf8" radius={[2, 2, 0, 0]} />
-            <Bar dataKey="vacancyRate" name="Vacancy Rate %" fill="#71717a" radius={[2, 2, 0, 0]} />
+            <Bar dataKey="vacancyRate" name="Rental Vacancy %" fill="#71717a" radius={[2, 2, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </ChartPanel>

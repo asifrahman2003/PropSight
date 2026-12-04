@@ -1,5 +1,7 @@
 # PropSight
 
+[![CI](https://github.com/asifrahman2003/PropSight/actions/workflows/ci.yml/badge.svg)](https://github.com/asifrahman2003/PropSight/actions/workflows/ci.yml)
+
 PropSight is a React-based PropTech analytics platform for exploring U.S. housing markets, comparing rental and price trends, and evaluating investment scenarios.
 
 ## Tech Stack
@@ -21,7 +23,7 @@ PropSight is a React-based PropTech analytics platform for exploring U.S. housin
 - Market details dashboard with:
   - core stat cards
   - rent vs home value trend chart
-  - affordability and vacancy chart
+  - rent burden and rental vacancy (Census ACS snapshot)
   - rule-based insight badges
 - Compare markets page (2 to 4 markets side-by-side)
 - Leaflet map with pan/zoom, market markers, coordinates, and GeoJSON-style features
@@ -144,10 +146,11 @@ deletes every market first, which also deletes all users' saved markets.
 The ingestion CLI includes adapters for local Zillow Research CSV files, Census
 ACS place profiles, and HUD Fair Market Rent responses.
 
-The active development catalog contains 26 geocoded U.S. city markets backed by
-Zillow city histories, Census Gazetteer coordinates, and 2025 Census population
-estimates. Markets without ACS enrichment explicitly expose vacancy and
-affordability as unavailable instead of substituting synthetic values.
+The catalog contains every U.S. city with 100,000+ residents that Zillow
+tracks (342 markets). Each one has Zillow home values and rents, Census
+coordinates and population, and Census ACS rental vacancy and rent burden.
+Markets without ACS data explicitly expose rental vacancy and rent burden as
+unavailable instead of substituting synthetic values.
 
 To stage Zillow Research home-value and rent exports, then promote matching
 city/state regions into the dashboard catalog:
@@ -172,22 +175,67 @@ npm run ingest:api -- catalog \
   --limit 25
 ```
 
-For a repeatable refresh of every market already in the catalog, use:
+### Adding cities
 
 ```bash
-npm run refresh:zillow
+npm run catalog:expand                              # every city with 100,000+ people
+npm run catalog:expand -- --min-population 50000    # lower the cutoff
+npm run catalog:expand -- --dry-run                 # list what would be added
 ```
 
-This downloads Zillow's official city-level ZHVI and ZORI exports to a temporary
-directory, filters them to catalog city/state pairs, replaces the corresponding
-staging rows, promotes the new values, and removes the temporary downloads.
+A city qualifies when Zillow has current home values and rents for it and the
+Census has its coordinates and population estimate. Census and Zillow spell
+some cities differently ("Nashville-Davidson metropolitan government" vs
+"Nashville", "St. Paul" vs "Saint Paul"); `backend/ingestion/names.py` matches
+them. Existing markets are left unchanged, and a full refresh runs afterwards
+so new cities get every metric.
+
+### Refreshing data
+
+To refresh every market already in the catalog, run:
+
+```bash
+npm run refresh:data              # download, check, and apply
+npm run refresh:data -- --dry-run # download and check only; change nothing
+```
+
+| Source | Provides | Updated | Key |
+| --- | --- | --- | --- |
+| Zillow Research ZHVI / ZORI | Home values, rents, growth, 12-month trends | Monthly | None |
+| U.S. Census Population Estimates | City population (July 1) | Yearly | None |
+| U.S. Census ACS 5-year | Rental vacancy rate, rent burden | Yearly | `CENSUS_API_KEY` |
+
+Get a free Census key at <https://api.census.gov/data/key_signup.html> and
+export it as `CENSUS_API_KEY`. Without it the ACS step is skipped (the run
+still succeeds) and rental vacancy and rent burden show as "Not available".
+
+The refresh keeps only the rows for catalog cities and runs quality checks
+before writing anything. If any check fails, the database is left unchanged
+and the command exits with status 1. Each run is recorded and shown on the
+Data Sources page.
+
+How the Census-derived metrics are calculated:
+
+- **Rental vacancy rate** = vacant units for rent / (renter-occupied units +
+  vacant units for rent + rented-but-unoccupied units).
+- **Rent burden** = median gross rent as a percentage of household income for
+  renter households (Census table B25071). Above 30% is considered
+  rent-burdened; Census tops the measure out at 50%.
+
+| Check | Blocks the refresh when |
+| --- | --- |
+| Coverage | Fewer than 90% of catalog cities are in the new file |
+| Truncation | The new file has under 80% of the rows currently staged |
+| Value range | A city's latest home value, rent, population, income, or rental vacancy is outside plausible bounds |
+| Monthly jump | A city's latest value moved more than 20% in one month |
+| Freshness | Never blocks; data older than 4 months is reported as a warning |
 
 Set `CENSUS_API_KEY` before Census ingestion. Set `HUD_API_TOKEN` before HUD
 ingestion, or pass the corresponding `--api-key` / `--token` option directly.
 
 Zillow promotion requires both home-value and rent observations for a matching
-geocoded catalog market. Census ACS enriches population, vacancy, and an
-income-to-rent affordability index. HUD FMR contributes a two-bedroom rent
+geocoded catalog market. Census ACS supplies rental vacancy and rent
+burden; Census Population Estimates supply population. HUD FMR contributes a two-bedroom rent
 benchmark matched through a market's sample ZIP codes. Promotion preserves
 metrics that are not represented by the incoming source.
 

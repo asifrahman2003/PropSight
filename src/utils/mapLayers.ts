@@ -5,7 +5,7 @@ export type MapMetricLayer =
   | 'rentToPriceRatio'
   | 'rentGrowthYoY'
   | 'vacancyRate'
-  | 'affordabilityIndex'
+  | 'rentBurden'
 
 export type MapMetricConfig = {
   key: MapMetricLayer
@@ -43,25 +43,26 @@ export const mapMetricLayers: Record<MapMetricLayer, MapMetricConfig> = {
   },
   vacancyRate: {
     key: 'vacancyRate',
-    label: 'Vacancy',
+    label: 'Rental vacancy',
     shortLabel: 'Vac',
     description: 'Surfaces markets with tighter or looser rental supply.',
     getValue: (market) => market.metrics.vacancyRate,
     isAvailable: (market) => market.dataCoverage?.vacancyRate !== false,
     formatValue: (value) => percent(value, 1),
     getTone: (value) =>
-      value <= 5.5 ? 'positive' : value >= 6 ? 'caution' : 'neutral',
+      value <= 5.5 ? 'positive' : value >= 8 ? 'caution' : 'neutral',
   },
-  affordabilityIndex: {
-    key: 'affordabilityIndex',
-    label: 'Affordability',
-    shortLabel: 'Aff',
-    description: 'Tracks pressure where lower scores imply weaker affordability.',
-    getValue: (market) => market.metrics.affordabilityIndex,
-    isAvailable: (market) => market.dataCoverage?.affordabilityIndex !== false,
-    formatValue: (value) => value.toFixed(0),
+  rentBurden: {
+    key: 'rentBurden',
+    label: 'Rent burden',
+    shortLabel: 'Burden',
+    description:
+      'Share of income the typical renter spends on rent; above 30% is considered burdened.',
+    getValue: (market) => market.metrics.rentBurden,
+    isAvailable: (market) => market.dataCoverage?.rentBurden !== false,
+    formatValue: (value) => percent(value, 0),
     getTone: (value) =>
-      value >= 72 ? 'positive' : value < 69 ? 'caution' : 'neutral',
+      value < 30 ? 'positive' : value >= 33 ? 'caution' : 'neutral',
   },
 }
 

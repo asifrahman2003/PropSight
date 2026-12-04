@@ -16,14 +16,12 @@ import { marketsApi } from '../services/marketsApi'
 import type { Insight, MarketData, MarketForecast, TrendPoint } from '../types/market'
 import { compactNumber, currency, percent } from '../utils/formatters'
 
-const decimalValue = (value: number) => value.toFixed(1)
-
-// Vacancy and affordability are only known as a single current value today, and
+// Vacancy and rent burden are only known as a single current value today, and
 // the backend repeats that value for every month. A chart of that series is a
 // flat line that looks like real history, so only chart series that change.
 const hasSeriesHistory = (
   trend: TrendPoint[],
-  key: 'affordability' | 'vacancyRate',
+  key: 'rentBurden' | 'vacancyRate',
 ) => new Set(trend.map((point) => point[key])).size > 1
 
 export const MarketDetailsPage = () => {
@@ -118,12 +116,12 @@ export const MarketDetailsPage = () => {
   }
 
   const saved = isSaved(market.id)
-  const hasAffordability = market.dataCoverage?.affordabilityIndex !== false
+  const hasRentBurden = market.dataCoverage?.rentBurden !== false
   const hasVacancy = market.dataCoverage?.vacancyRate !== false
   const hasPressureHistory =
-    hasAffordability &&
+    hasRentBurden &&
     hasVacancy &&
-    (hasSeriesHistory(market.trend, 'affordability') ||
+    (hasSeriesHistory(market.trend, 'rentBurden') ||
       hasSeriesHistory(market.trend, 'vacancyRate'))
 
   return (
@@ -179,6 +177,7 @@ export const MarketDetailsPage = () => {
           animatedValue={market.metrics.typicalHomeValue}
           formatAnimatedValue={currency}
           trend={`YoY ${percent(market.metrics.homeGrowthYoY)}`}
+          provenance={market.provenance?.typicalHomeValue}
         />
         <MetricCard
           label="Typical Monthly Rent"
@@ -186,6 +185,7 @@ export const MarketDetailsPage = () => {
           animatedValue={market.metrics.typicalRent}
           formatAnimatedValue={currency}
           trend={`YoY ${percent(market.metrics.rentGrowthYoY)}`}
+          provenance={market.provenance?.typicalRent}
         />
         <MetricCard
           label="Rent-to-Price Ratio"
@@ -193,20 +193,23 @@ export const MarketDetailsPage = () => {
           animatedValue={market.metrics.rentToPriceRatio}
           formatAnimatedValue={percent}
           trend="Higher generally supports cash flow"
+          provenance={market.provenance?.rentToPriceRatio}
         />
         <MetricCard
-          label="Affordability Index"
-          value={hasAffordability ? market.metrics.affordabilityIndex.toFixed(1) : 'Not available'}
-          animatedValue={hasAffordability ? market.metrics.affordabilityIndex : undefined}
-          formatAnimatedValue={hasAffordability ? decimalValue : undefined}
-          trend={hasAffordability ? 'Lower means higher affordability pressure' : 'Pending Census ACS enrichment'}
+          label="Rent Burden"
+          value={hasRentBurden ? percent(market.metrics.rentBurden) : 'Not available'}
+          animatedValue={hasRentBurden ? market.metrics.rentBurden : undefined}
+          formatAnimatedValue={hasRentBurden ? percent : undefined}
+          trend={hasRentBurden ? 'Of renter income goes to rent; over 30% is burdened' : 'Pending Census ACS data'}
+          provenance={hasRentBurden ? market.provenance?.rentBurden : undefined}
         />
         <MetricCard
-          label="Vacancy Rate"
+          label="Rental Vacancy Rate"
           value={hasVacancy ? percent(market.metrics.vacancyRate) : 'Not available'}
           animatedValue={hasVacancy ? market.metrics.vacancyRate : undefined}
           formatAnimatedValue={hasVacancy ? percent : undefined}
-          trend={hasVacancy ? 'Lower can indicate stronger demand' : 'Pending Census ACS enrichment'}
+          trend={hasVacancy ? 'Lower can indicate stronger rental demand' : 'Pending Census ACS data'}
+          provenance={hasVacancy ? market.provenance?.vacancyRate : undefined}
         />
         <MetricCard
           label="Population"
@@ -214,6 +217,7 @@ export const MarketDetailsPage = () => {
           animatedValue={market.population}
           formatAnimatedValue={compactNumber}
           trend="City population estimate"
+          provenance={market.provenance?.population}
         />
       </section>
 
@@ -221,7 +225,7 @@ export const MarketDetailsPage = () => {
         <MarketTrendChart data={market.trend} />
         {hasPressureHistory ? (
           <MarketPressureChart data={market.trend} />
-        ) : hasAffordability && hasVacancy ? (
+        ) : hasRentBurden && hasVacancy ? (
           <article className="flex min-h-72 items-center justify-center border border-white/10 bg-black p-6 text-center">
             <div className="max-w-sm">
               <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
@@ -231,8 +235,8 @@ export const MarketDetailsPage = () => {
                 Current snapshot only
               </p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-                Vacancy {percent(market.metrics.vacancyRate)} / Affordability{' '}
-                {market.metrics.affordabilityIndex.toFixed(1)}. Monthly history
+                Rental vacancy {percent(market.metrics.vacancyRate)} / Rent burden{' '}
+                {percent(market.metrics.rentBurden)}. Monthly history
                 is not available yet, so no trend is charted.
               </p>
             </div>
@@ -247,7 +251,7 @@ export const MarketDetailsPage = () => {
                 Census enrichment pending
               </p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-                Vacancy and affordability are intentionally withheld until a compatible ACS profile is loaded.
+                Rental vacancy and rent burden are withheld until Census ACS data is loaded.
               </p>
             </div>
           </article>

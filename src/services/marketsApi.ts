@@ -262,7 +262,7 @@ const searchFallback = (
           'rentToPriceRatio',
           'rentGrowthYoY',
           'vacancyRate',
-          'affordabilityIndex',
+          'rentBurden',
         ],
       },
     },
@@ -336,7 +336,7 @@ const createFallbackForecast = (
   const deltas = {
     homeValue: averageDelta(market.trend, 'homeValue'),
     rent: averageDelta(market.trend, 'rent'),
-    affordability: averageDelta(market.trend, 'affordability'),
+    rentBurden: averageDelta(market.trend, 'rentBurden'),
     vacancyRate: averageDelta(market.trend, 'vacancyRate'),
   }
   const running = { ...lastPoint }
@@ -344,14 +344,14 @@ const createFallbackForecast = (
   for (let index = 1; index <= horizonMonths; index += 1) {
     running.homeValue += deltas.homeValue
     running.rent += deltas.rent
-    running.affordability += deltas.affordability
+    running.rentBurden += deltas.rentBurden
     running.vacancyRate += deltas.vacancyRate
 
     projection.push({
       month: addMonths(lastPoint.month, index),
       homeValue: Math.round(running.homeValue),
       rent: Math.round(running.rent),
-      affordability: Number(running.affordability.toFixed(1)),
+      rentBurden: Number(running.rentBurden.toFixed(1)),
       vacancyRate: Number(running.vacancyRate.toFixed(2)),
       forecast: true,
     })

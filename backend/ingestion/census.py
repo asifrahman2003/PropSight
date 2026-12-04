@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
-import re
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from ingestion.models import SourceObservation
+from ingestion.names import census_city_name
 
+
+# Latest ACS 5-year release (2020-2024 estimates, published December 2025).
+LATEST_ACS5_YEAR = 2024
 
 ACS_PROFILE_VARIABLES = {
     "population": "B01003_001E",
@@ -16,7 +19,13 @@ ACS_PROFILE_VARIABLES = {
     "occupiedHousingUnits": "B25003_001E",
     "ownerOccupiedUnits": "B25003_002E",
     "renterOccupiedUnits": "B25003_003E",
+    # Vacant units by status; used for the rental vacancy rate.
+    "forRentUnits": "B25004_002E",
+    "rentedNotOccupiedUnits": "B25004_003E",
+    # Median gross rent as a percentage of household income (renters).
+    "medianRentBurden": "B25071_001E",
 }
+
 
 STATE_ABBREVIATIONS = {
     "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA",
@@ -36,9 +45,9 @@ STATE_ABBREVIATIONS = {
 def fetch_acs_place_profile(
     state_fips: str,
     place_fips: str,
-    year: int = 2022,
+    year: int = LATEST_ACS5_YEAR,
     api_key: str | None = None,
-) -> dict[str, int | str | None]:
+) -> dict[str, float | int | str | None]:
     params = {
         "get": f"NAME,{','.join(ACS_PROFILE_VARIABLES.values())}",
         "for": f"place:{place_fips}",
@@ -48,27 +57,7 @@ def fetch_acs_place_profile(
     if api_key:
         params["key"] = api_key
 
-    url = (
-        f"https://api.census.gov/data/{year}/acs/acs5?"
-        f"{urlencode(params)}"
-    )
-
-    with urlopen(url, timeout=20) as response:
-        body = response.read().decode("utf-8")
-        final_url = response.geturl()
-
-    if "missing_key" in final_url:
-        raise RuntimeError(
-            "The Census API requires a key. Set CENSUS_API_KEY or pass --api-key."
-        )
-
-    try:
-        payload = json.loads(body)
-    except json.JSONDecodeError as error:
-        raise RuntimeError(
-            "The Census API returned a non-JSON response. Check the API year and key."
-        ) from error
-
+    payload = read_census_json(acs_request_url(year, params), timeout=20)
     headers = payload[0]
     values = payload[1]
     raw = dict(zip(headers, values, strict=True))
@@ -79,14 +68,86 @@ def fetch_acs_place_profile(
         "placeFips": place_fips.zfill(5),
         "year": year,
         **{
-            metric: parse_int(raw.get(variable))
+            metric: parse_number(raw.get(variable))
             for metric, variable in ACS_PROFILE_VARIABLES.items()
         },
     }
 
 
+class CensusApiError(RuntimeError):
+    """The Census API refused the request (missing, invalid, or inactive key)."""
+
+
+def place_city_name(census_name: str) -> str:
+    """Turn a Census place name such as "Phoenix city, Arizona" into "Phoenix"."""
+    return census_city_name(census_name)
+
+
+def acs_request_url(year: int, params: dict[str, str]) -> str:
+    return f"https://api.census.gov/data/{year}/acs/acs5?{urlencode(params)}"
+
+
+def read_census_json(url: str, timeout: int) -> list[list[str]]:
+    with urlopen(url, timeout=timeout) as response:
+        body = response.read().decode("utf-8")
+        final_url = response.geturl()
+
+    if "missing_key" in final_url:
+        raise CensusApiError(
+            "The Census API requires a key. Set CENSUS_API_KEY "
+            "(free at https://api.census.gov/data/key_signup.html)."
+        )
+
+    if "invalid_key" in final_url:
+        raise CensusApiError(
+            "The Census API rejected CENSUS_API_KEY. New keys must be activated "
+            "with the link in the Census sign-up email; otherwise check the key "
+            "for typos."
+        )
+
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            "The Census API returned a non-JSON response. Check the API year and key."
+        ) from error
+
+
+def fetch_acs_places(
+    api_key: str,
+    year: int = LATEST_ACS5_YEAR,
+) -> list[dict[str, float | int | str | None]]:
+    """Fetch the ACS profile of every Census place in the U.S. in one request."""
+    params = {
+        "get": f"NAME,{','.join(ACS_PROFILE_VARIABLES.values())}",
+        "for": "place:*",
+        "in": "state:*",
+        "key": api_key,
+    }
+    payload = read_census_json(acs_request_url(year, params), timeout=120)
+    headers, rows = payload[0], payload[1:]
+    profiles = []
+
+    for values in rows:
+        raw = dict(zip(headers, values, strict=True))
+        profiles.append(
+            {
+                "name": raw.get("NAME"),
+                "stateFips": str(raw.get("state", "")).zfill(2),
+                "placeFips": str(raw.get("place", "")).zfill(5),
+                "year": year,
+                **{
+                    metric: parse_number(raw.get(variable))
+                    for metric, variable in ACS_PROFILE_VARIABLES.items()
+                },
+            }
+        )
+
+    return profiles
+
+
 def build_acs_place_observations(
-    profile: dict[str, int | str | None],
+    profile: dict[str, float | int | str | None],
 ) -> list[SourceObservation]:
     name = str(profile.get("name") or "").strip()
     state_fips = str(profile.get("stateFips") or "").zfill(2)
@@ -96,19 +157,14 @@ def build_acs_place_observations(
     if not name or not year:
         raise ValueError("Census profile is missing its place name or year.")
 
-    city = re.sub(
-        r"\s+(city|town|village|borough|municipality|CDP)$",
-        "",
-        name.split(",", maxsplit=1)[0],
-        flags=re.IGNORECASE,
-    )
+    city = place_city_name(name)
     state = STATE_ABBREVIATIONS.get(state_fips, state_fips)
     observations: list[SourceObservation] = []
 
     for metric in ACS_PROFILE_VARIABLES:
         value = profile.get(metric)
 
-        if not isinstance(value, int):
+        if not isinstance(value, (int, float)):
             continue
 
         observations.append(
@@ -127,11 +183,14 @@ def build_acs_place_observations(
     return observations
 
 
-def parse_int(value: str | None) -> int | None:
-    if value in {None, "", "-666666666", "-999999999"}:
+def parse_number(value: str | None) -> float | None:
+    if value is None or value in {"", "-666666666", "-999999999", "-888888888"}:
         return None
 
     try:
-        return int(value)
+        number = float(value)
     except ValueError:
         return None
+
+    # Census uses large negative numbers as "not available" codes.
+    return None if number < 0 else number

@@ -52,7 +52,7 @@ export const mockMarkets: MarketData[] = [
     zipSamples: ['85003', '85016', '85032'],
     population: 1625000,
     overview:
-      'Phoenix is showing solid long-term price momentum with moderate rental growth and increasing pressure on affordability.',
+      'Phoenix is showing solid long-term price momentum with moderate rental growth.',
     geo: createGeo('phoenix-az', 'Phoenix, AZ', 33.4484, -112.074, {
       north: 33.92,
       south: 33.22,
@@ -64,16 +64,18 @@ export const mockMarkets: MarketData[] = [
       typicalRent: 2290,
       homeGrowthYoY: 6.4,
       rentGrowthYoY: 2.8,
-      vacancyRate: 5.9,
-      affordabilityIndex: 66,
+      vacancyRate: 0,
+      rentBurden: 0,
       rentToPriceRatio: 5.7,
     },
+    // Offline demo data: vacancy and rent burden come only from Census ACS.
+    dataCoverage: { vacancyRate: false, rentBurden: false },
     trend: months.map((month, index) => ({
       month,
       homeValue: 454000 + index * 2550,
       rent: 2205 + index * 8,
-      affordability: 72 - index * 0.5,
-      vacancyRate: 5.4 + index * 0.05,
+      rentBurden: 0,
+      vacancyRate: 0,
     })),
   },
   {
@@ -85,7 +87,7 @@ export const mockMarkets: MarketData[] = [
     zipSamples: ['85705', '85710', '85745'],
     population: 547000,
     overview:
-      'Tucson maintains a stronger rent-to-price balance than many large metros, with steadier appreciation and more manageable affordability pressure.',
+      'Tucson maintains a stronger rent-to-price balance than many large metros, with steadier appreciation.',
     geo: createGeo('tucson-az', 'Tucson, AZ', 32.2226, -110.9747, {
       north: 32.47,
       south: 31.99,
@@ -97,16 +99,18 @@ export const mockMarkets: MarketData[] = [
       typicalRent: 1840,
       homeGrowthYoY: 4.1,
       rentGrowthYoY: 3.5,
-      vacancyRate: 5.2,
-      affordabilityIndex: 73,
+      vacancyRate: 0,
+      rentBurden: 0,
       rentToPriceRatio: 6.2,
     },
+    // Offline demo data: vacancy and rent burden come only from Census ACS.
+    dataCoverage: { vacancyRate: false, rentBurden: false },
     trend: months.map((month, index) => ({
       month,
       homeValue: 340000 + index * 1380,
       rent: 1770 + index * 6,
-      affordability: 76 - index * 0.3,
-      vacancyRate: 5.0 + index * 0.02,
+      rentBurden: 0,
+      vacancyRate: 0,
     })),
   },
   {
@@ -130,16 +134,18 @@ export const mockMarkets: MarketData[] = [
       typicalRent: 2140,
       homeGrowthYoY: 5.2,
       rentGrowthYoY: 4,
-      vacancyRate: 6.1,
-      affordabilityIndex: 70,
+      vacancyRate: 0,
+      rentBurden: 0,
       rentToPriceRatio: 6.4,
     },
+    // Offline demo data: vacancy and rent burden come only from Census ACS.
+    dataCoverage: { vacancyRate: false, rentBurden: false },
     trend: months.map((month, index) => ({
       month,
       homeValue: 383000 + index * 1730,
       rent: 2060 + index * 7,
-      affordability: 74 - index * 0.35,
-      vacancyRate: 5.7 + index * 0.04,
+      rentBurden: 0,
+      vacancyRate: 0,
     })),
   },
   {
@@ -151,7 +157,7 @@ export const mockMarkets: MarketData[] = [
     zipSamples: ['30303', '30318', '30342'],
     population: 510000,
     overview:
-      'Atlanta shows strong renter demand and stable yield potential, though affordability pressure is rising in core neighborhoods.',
+      'Atlanta shows strong renter demand and stable yield potential.',
     geo: createGeo('atlanta-ga', 'Atlanta, GA', 33.749, -84.388, {
       north: 33.94,
       south: 33.61,
@@ -163,16 +169,18 @@ export const mockMarkets: MarketData[] = [
       typicalRent: 2195,
       homeGrowthYoY: 5.6,
       rentGrowthYoY: 4.3,
-      vacancyRate: 5.8,
-      affordabilityIndex: 68,
+      vacancyRate: 0,
+      rentBurden: 0,
       rentToPriceRatio: 6.3,
     },
+    // Offline demo data: vacancy and rent burden come only from Census ACS.
+    dataCoverage: { vacancyRate: false, rentBurden: false },
     trend: months.map((month, index) => ({
       month,
       homeValue: 397000 + index * 1900,
       rent: 2100 + index * 8,
-      affordability: 73 - index * 0.4,
-      vacancyRate: 5.4 + index * 0.03,
+      rentBurden: 0,
+      vacancyRate: 0,
     })),
   },
 ]

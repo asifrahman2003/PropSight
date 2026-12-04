@@ -134,6 +134,9 @@ class PropSightApiTestCase(unittest.TestCase):
                 "occupiedHousingUnits": 900,
                 "ownerOccupiedUnits": 500,
                 "renterOccupiedUnits": 400,
+                "forRentUnits": 20,
+                "rentedNotOccupiedUnits": 5,
+                "medianRentBurden": 31.4,
             }
         )
         upsert_source_observations(observations)
@@ -143,8 +146,15 @@ class PropSightApiTestCase(unittest.TestCase):
 
         self.assertIn("phoenix-az", result["marketIds"])
         self.assertEqual(market["population"], 1700000)
-        self.assertEqual(market["metrics"]["vacancyRate"], 10)
-        self.assertEqual(market["metrics"]["affordabilityIndex"], 100)
+        # Rental vacancy: 20 for rent / (400 renters + 20 + 5) = 4.71%
+        self.assertEqual(market["metrics"]["vacancyRate"], 4.71)
+        self.assertEqual(market["metrics"]["rentBurden"], 31.4)
+        self.assertEqual(
+            market["provenance"]["rentBurden"]["source"], "U.S. Census ACS"
+        )
+        self.assertEqual(
+            market["provenance"]["vacancyRate"]["source"], "U.S. Census ACS"
+        )
 
     def test_markets_returns_search_metadata(self) -> None:
         response = self.client.get("/markets?q=pho&limit=2")
@@ -332,12 +342,12 @@ class PropSightApiTestCase(unittest.TestCase):
 
         self.assertEqual(inserted, ["example-ca"])
         self.assertFalse(market["dataCoverage"]["vacancyRate"])
-        self.assertFalse(market["dataCoverage"]["affordabilityIndex"])
+        self.assertFalse(market["dataCoverage"]["rentBurden"])
 
         response = self.client.get("/insights?marketId=example-ca")
         labels = [item["label"] for item in response.get_json()["insights"]]
         self.assertNotIn("Lower vacancy pressure", labels)
-        self.assertNotIn("Higher affordability pressure", labels)
+        self.assertNotIn("High renter cost burden", labels)
 
     def test_login_locks_email_after_repeated_failures(self) -> None:
         self.register_user("lockout@example.com")

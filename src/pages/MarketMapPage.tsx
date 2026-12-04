@@ -59,7 +59,7 @@ export const MarketMapPage = () => {
       <SectionHeading
         eyebrow="Market Map"
         title="Pan, zoom, and inspect live market markers"
-        description="Explore yield, rent growth, vacancy, and affordability signals across U.S. housing markets."
+        description="Explore yield, rent growth, rental vacancy, and rent burden across U.S. housing markets."
       />
 
       <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -113,8 +113,8 @@ export const MarketMapPage = () => {
               Market Layers
             </p>
             <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-              Toggle marker styling across yield, growth, vacancy, and
-              affordability pressure.
+              Toggle marker styling across yield, growth, rental vacancy, and
+              rent burden.
             </p>
           </div>
 

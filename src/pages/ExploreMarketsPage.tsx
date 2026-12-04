@@ -8,6 +8,8 @@ import { useWatchlist } from '../context/watchlist'
 import { marketsApi } from '../services/marketsApi'
 import type { MarketData } from '../types/market'
 
+const PAGE_SIZE = 24
+
 export const ExploreMarketsPage = () => {
   const [searchParams] = useSearchParams()
   const initialQuery = searchParams.get('q') ?? ''
@@ -16,6 +18,7 @@ export const ExploreMarketsPage = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const { isSaved, toggleSavedMarket } = useWatchlist()
 
@@ -31,6 +34,7 @@ export const ExploreMarketsPage = () => {
 
         if (!cancelled) {
           setMarkets(nextMarkets)
+          setVisibleCount(PAGE_SIZE)
         }
       } catch (requestError) {
         if (!cancelled) {
@@ -59,7 +63,7 @@ export const ExploreMarketsPage = () => {
       <SectionHeading
         eyebrow="Market Search"
         title="Explore U.S. Markets"
-        description="Search by city, metro, county, or ZIP code and drill into trends, affordability pressure, and investment potential."
+        description="Search by city, metro, county, or ZIP code and drill into trends, rent burden, and investment potential."
       />
 
       <div className="border border-white/10 bg-black p-3 sm:p-4 md:p-5">
@@ -82,7 +86,7 @@ export const ExploreMarketsPage = () => {
 
       {!loading && !error ? (
         <div className="grid border-t border-l border-white/10 md:grid-cols-2">
-          {markets.map((market) => (
+          {markets.slice(0, visibleCount).map((market) => (
             <div key={market.id} className="border-r border-b border-white/10 p-2.5 sm:p-4">
               <MarketCard
                 market={market}
@@ -91,6 +95,21 @@ export const ExploreMarketsPage = () => {
               />
             </div>
           ))}
+        </div>
+      ) : null}
+
+      {!loading && !error && markets.length > visibleCount ? (
+        <div className="flex flex-col items-center gap-2 text-sm text-zinc-500">
+          <p>
+            Showing {visibleCount} of {markets.length} markets
+          </p>
+          <button
+            type="button"
+            onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+            className="min-h-11 rounded-[6px] border border-white/20 px-4 py-2 font-medium text-zinc-200 transition hover:border-white/40 hover:text-white"
+          >
+            Show more
+          </button>
         </div>
       ) : null}
 

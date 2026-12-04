@@ -5,6 +5,7 @@ import { SectionHeading } from '../components/shared/SectionHeading'
 import {
   dataSourcesApi,
   type DataSourceStatus,
+  type PipelineRun,
 } from '../services/dataSourcesApi'
 import { compactNumber } from '../utils/formatters'
 
@@ -27,8 +28,8 @@ const baseSourceCards = [
     title: 'Census ACS',
     status: 'Ingestion ready',
     icon: Landmark,
-    body: 'The Census adapter stages place-level population, income, housing occupancy, and affordability enrichment for catalog promotion.',
-    details: ['Population', 'Median household income', 'Owner/renter occupancy'],
+    body: 'One bulk ACS request supplies rental vacancy and rent burden for every catalog city. City population comes from the Census Population Estimates program.',
+    details: ['Rental vacancy', 'Rent burden (B25071)', 'Population estimates'],
   },
   {
     title: 'HUD FMR',
@@ -43,9 +44,30 @@ const pipelineSteps = [
   'Download or fetch source data from public housing/economic datasets.',
   'Load raw observations into SQLite staging tables without overwriting curated market records.',
   'Normalize regions, dates, source labels, and metric names.',
+  'Run quality checks (coverage, truncation, value ranges, monthly jumps); a failed check leaves live data unchanged.',
   'Transform source observations into dashboard-ready market trends.',
   'Expose transformed records through the same Flask API contract the React app already consumes.',
 ]
+
+const formatMonth = (value: string) =>
+  new Date(`${value}-01T00:00:00`).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+  })
+
+const formatDate = (value: string) =>
+  new Date(value).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+
+const latestDataMonth = (run: PipelineRun) =>
+  (run.summary.sources ?? [])
+    .map((source) => source.latestMonth)
+    .filter((month): month is string => Boolean(month))
+    .sort()
+    .at(-1)
 
 export const DataSourcesPage = () => {
   const [status, setStatus] = useState<DataSourceStatus | null>(null)
@@ -83,6 +105,9 @@ export const DataSourcesPage = () => {
       cancelled = true
     }
   }, [reloadKey])
+
+  const lastSuccessfulRun = status?.lastSuccessfulRun ?? null
+  const dataMonth = lastSuccessfulRun ? latestDataMonth(lastSuccessfulRun) : undefined
 
   const sourceCards = baseSourceCards.map((card) => {
     if (card.title === 'Current Catalog' && status) {
@@ -122,7 +147,7 @@ export const DataSourcesPage = () => {
       <SectionHeading
         eyebrow="Data Sources"
         title="How PropSight moves from demo data to real market intelligence"
-        description="The product currently ships with curated seed markets, plus a backend ingestion foundation for public housing and economic datasets."
+        description="Public housing datasets are downloaded, quality-checked, and staged before they reach the dashboard."
       />
 
       {loading ? <LoadingState label="Loading data pipeline status..." /> : null}
@@ -135,7 +160,7 @@ export const DataSourcesPage = () => {
       ) : null}
 
       {!loading && !error && status ? (
-        <section className="grid border-t border-l border-white/10 sm:grid-cols-2">
+        <section className="grid border-t border-l border-white/10 sm:grid-cols-3">
           <div className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
             <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
               Active Catalog
@@ -153,6 +178,34 @@ export const DataSourcesPage = () => {
               {compactNumber(status.catalog.sourceObservations)}
             </p>
             <p className="mt-2 text-sm text-zinc-500">public source observations</p>
+          </div>
+          <div className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
+            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
+              Last Refresh
+            </p>
+            {lastSuccessfulRun?.finishedAt ? (
+              <>
+                <p className="mt-3 font-mono text-3xl font-semibold text-white">
+                  {formatDate(lastSuccessfulRun.finishedAt)}
+                </p>
+                <p className="mt-2 text-sm text-zinc-500">
+                  {dataMonth ? `data through ${formatMonth(dataMonth)}` : 'refresh succeeded'}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="mt-3 font-mono text-3xl font-semibold text-white">—</p>
+                <p className="mt-2 text-sm text-zinc-500">
+                  no refresh recorded yet; run npm run refresh:data
+                </p>
+              </>
+            )}
+            {status.lastRun?.status === 'failed' ? (
+              <p className="mt-2 text-sm text-red-300/80">
+                The latest refresh ({formatDate(status.lastRun.startedAt)}) failed;
+                the data shown is from the last successful run.
+              </p>
+            ) : null}
           </div>
         </section>
       ) : null}

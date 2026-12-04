@@ -4,7 +4,8 @@ export type TrendPoint = {
   month: string
   homeValue: number
   rent: number
-  affordability: number
+  /** Median rent as % of renter household income (Census ACS). */
+  rentBurden: number
   vacancyRate: number
 }
 
@@ -14,7 +15,8 @@ export type MarketMetrics = {
   homeGrowthYoY: number
   rentGrowthYoY: number
   vacancyRate: number
-  affordabilityIndex: number
+  /** Median rent as % of renter household income (Census ACS). */
+  rentBurden: number
   rentToPriceRatio: number
 }
 
@@ -32,9 +34,18 @@ export type MarketData = {
   trend: TrendPoint[]
   dataCoverage?: {
     vacancyRate: boolean
-    affordabilityIndex: boolean
+    rentBurden: boolean
   }
+  provenance?: Partial<Record<ProvenanceMetric, MetricProvenance>>
   search?: MarketSearchMatch
+}
+
+export type ProvenanceMetric = keyof MarketMetrics | 'population'
+
+export type MetricProvenance = {
+  source: string
+  observedAt: string | null
+  methodology: string
 }
 
 export type MarketSearchMatch = {

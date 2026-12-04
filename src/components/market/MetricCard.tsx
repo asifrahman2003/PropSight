@@ -1,7 +1,22 @@
 import { animate } from 'animejs'
 import { useEffect, useRef } from 'react'
 import { useAnimationSettings } from '../../context/animation'
+import type { MetricProvenance } from '../../types/market'
 import { AnimatedMetricValue } from '../shared/AnimatedMetricValue'
+
+const sourceDate = ({ source, observedAt }: MetricProvenance) => {
+  if (!observedAt) return null
+
+  const year = Number(observedAt.slice(0, 4))
+
+  // ACS 5-year values describe a five-year window, not a single month.
+  if (source.includes('ACS')) return `${year - 4}-${year}`
+
+  return new Date(`${observedAt.slice(0, 10)}T00:00:00`).toLocaleDateString(
+    'en-US',
+    { month: 'short', year: 'numeric' },
+  )
+}
 
 type MetricCardProps = {
   label: string
@@ -9,6 +24,7 @@ type MetricCardProps = {
   trend?: string
   animatedValue?: number
   formatAnimatedValue?: (value: number) => string
+  provenance?: MetricProvenance
 }
 
 export const MetricCard = ({
@@ -17,6 +33,7 @@ export const MetricCard = ({
   trend,
   animatedValue,
   formatAnimatedValue,
+  provenance,
 }: MetricCardProps) => {
   const motion = useAnimationSettings()
   const cardRef = useRef<HTMLElement | null>(null)
@@ -66,6 +83,15 @@ export const MetricCard = ({
         )}
       </p>
       {trend ? <p className="mt-2 text-xs text-zinc-400">{trend}</p> : null}
+      {provenance ? (
+        <p
+          className="mt-3 border-t border-white/5 pt-2 text-[11px] text-zinc-600"
+          title={provenance.methodology}
+        >
+          Source: {provenance.source}
+          {sourceDate(provenance) ? ` · ${sourceDate(provenance)}` : ''}
+        </p>
+      ) : null}
     </article>
   )
 }

@@ -1,0 +1,328 @@
+"""Refresh PropSight's market data in one safe, repeatable step.
+
+    npm run refresh:data               download, check, and apply
+    npm run refresh:data -- --dry-run  download and check only; change nothing
+    npm run refresh:data -- --csv-dir DIR   use local zhvi.csv, zori.csv, and
+                                            population.csv instead of downloading
+
+Sources:
+    Zillow ZHVI / ZORI          home values and rents (monthly)
+    Census Population Estimates city population (yearly, no key needed)
+    Census ACS 5-year           rental vacancy and rent burden
+                                (yearly; needs CENSUS_API_KEY, skipped without it)
+
+Every source is fetched and checked before anything is written. If any check
+fails, the database is left exactly as it was and the command exits with
+status 1, so a scheduled job can alert on it. Each run is recorded in the
+pipeline_runs table and shown on the Data Sources page.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import tempfile
+from collections import defaultdict
+from collections.abc import Callable
+from datetime import date
+from pathlib import Path
+from typing import Any
+from urllib.request import Request, urlopen
+
+from database import (
+    count_source_observations,
+    fetch_all_markets,
+    finish_pipeline_run,
+    initialize_database,
+    promote_census_observations,
+    promote_population_estimates,
+    promote_zillow_observations,
+    replace_source_observations,
+    start_pipeline_run,
+)
+from ingestion.census import (
+    CensusApiError,
+    build_acs_place_observations,
+    fetch_acs_places,
+)
+from ingestion.models import SourceObservation
+from ingestion.population import (
+    POPULATION_ESTIMATES_URL,
+    parse_population_estimates,
+)
+from ingestion.zillow import parse_zillow_csv
+from quality import (
+    ACS_REQUIRED_METRICS,
+    QualityReport,
+    check_place_source,
+    check_zillow_metric,
+    region_key,
+)
+
+
+ZILLOW_EXPORTS = {
+    "zhvi": (
+        "https://files.zillowstatic.com/research/public_csvs/zhvi/"
+        "City_zhvi_uc_sfrcondo_tier_0.33_0.67_sm_sa_month.csv"
+    ),
+    "zori": (
+        "https://files.zillowstatic.com/research/public_csvs/zori/"
+        "City_zori_uc_sfrcondomfr_sm_month.csv"
+    ),
+}
+
+Downloader = Callable[[str, Path], None]
+AcsFetcher = Callable[[str], list[dict[str, Any]]]
+StagedRows = dict[tuple[str, str], list[SourceObservation]]
+
+
+def download_file(url: str, destination: Path) -> None:
+    request = Request(url, headers={"User-Agent": "PropSight data refresh/1.0"})
+
+    with urlopen(request, timeout=120) as response:
+        with destination.open("wb") as output:
+            shutil.copyfileobj(response, output)
+
+
+def source_file(
+    name: str,
+    url: str,
+    csv_dir: Path | None,
+    temp_dir: Path,
+    download: Downloader,
+) -> Path:
+    if csv_dir is not None:
+        return csv_dir / name
+
+    path = temp_dir / name
+    print(f"Downloading {name}...", file=sys.stderr)
+    download(url, path)
+    return path
+
+
+def in_catalog(
+    observations: list[SourceObservation],
+    catalog: set[tuple[str, str]],
+) -> list[SourceObservation]:
+    return [
+        observation
+        for observation in observations
+        if region_key(observation.region_name, observation.state) in catalog
+    ]
+
+
+def collect_zillow(
+    catalog: set[tuple[str, str]],
+    csv_dir: Path | None,
+    temp_dir: Path,
+    download: Downloader,
+    today: date,
+) -> tuple[StagedRows, list[QualityReport]]:
+    staged: StagedRows = {}
+    reports = []
+
+    for metric, url in ZILLOW_EXPORTS.items():
+        path = source_file(f"{metric}.csv", url, csv_dir, temp_dir, download)
+        observations, _ = parse_zillow_csv(
+            path,
+            metric=metric,
+            region_type="city",
+            region_keys=catalog,
+        )
+        staged[("zillow", metric)] = observations
+        reports.append(
+            check_zillow_metric(
+                observations,
+                metric,
+                catalog,
+                previous_count=count_source_observations("zillow", metric),
+                today=today,
+            )
+        )
+
+    return staged, reports
+
+
+def collect_population(
+    catalog: set[tuple[str, str]],
+    csv_dir: Path | None,
+    temp_dir: Path,
+    download: Downloader,
+) -> tuple[StagedRows, QualityReport]:
+    path = source_file(
+        "population.csv", POPULATION_ESTIMATES_URL, csv_dir, temp_dir, download
+    )
+    observations = in_catalog(parse_population_estimates(path), catalog)
+    report = check_place_source(
+        "population",
+        observations,
+        ["population"],
+        catalog,
+        previous_count=count_source_observations("census_pep", "population"),
+    )
+    return {("census_pep", "population"): observations}, report
+
+
+def collect_acs(
+    catalog: set[tuple[str, str]],
+    api_key: str,
+    fetch_acs: AcsFetcher,
+) -> tuple[StagedRows, QualityReport]:
+    print("Fetching Census ACS for all U.S. places...", file=sys.stderr)
+    observations = in_catalog(
+        [
+            observation
+            for profile in fetch_acs(api_key)
+            for observation in build_acs_place_observations(profile)
+        ],
+        catalog,
+    )
+    by_metric: dict[str, list[SourceObservation]] = defaultdict(list)
+
+    for observation in observations:
+        by_metric[observation.metric].append(observation)
+
+    report = check_place_source(
+        "acs",
+        observations,
+        ACS_REQUIRED_METRICS,
+        catalog,
+        previous_count=count_source_observations("census_acs"),
+    )
+    return {("census_acs", metric): rows for metric, rows in by_metric.items()}, report
+
+
+def run_refresh(
+    csv_dir: Path | None = None,
+    dry_run: bool = False,
+    today: date | None = None,
+    download: Downloader = download_file,
+    census_api_key: str | None = None,
+    fetch_acs: AcsFetcher = fetch_acs_places,
+) -> dict[str, Any]:
+    """Run the refresh and return its summary; ``summary["status"]`` says how it went."""
+    initialize_database()
+    today = today or date.today()
+    markets = fetch_all_markets()
+    catalog = {region_key(market["city"], market["state"]) for market in markets}
+    run_id = None if dry_run else start_pipeline_run()
+    summary: dict[str, Any] = {"dryRun": dry_run, "catalogMarkets": len(markets)}
+
+    try:
+        staged: StagedRows = {}
+        reports: list[tuple[str, QualityReport]] = []
+        skipped_sources: list[dict[str, str]] = []
+
+        with tempfile.TemporaryDirectory(prefix="propsight-refresh-") as temp_name:
+            temp_dir = Path(temp_name)
+
+            zillow_rows, zillow_reports = collect_zillow(
+                catalog, csv_dir, temp_dir, download, today
+            )
+            staged.update(zillow_rows)
+            reports.extend(("zillow", report) for report in zillow_reports)
+
+            population_rows, population_report = collect_population(
+                catalog, csv_dir, temp_dir, download
+            )
+            staged.update(population_rows)
+            reports.append(("census_pep", population_report))
+
+        if census_api_key:
+            try:
+                acs_rows, acs_report = collect_acs(catalog, census_api_key, fetch_acs)
+            except CensusApiError as error:
+                acs_rows = {}
+                acs_report = QualityReport(metric="acs", errors=[str(error)])
+
+            staged.update(acs_rows)
+            reports.append(("census_acs", acs_report))
+        else:
+            skipped_sources.append(
+                {
+                    "source": "census_acs",
+                    "reason": "CENSUS_API_KEY is not set; rental vacancy and "
+                    "rent burden were not refreshed.",
+                }
+            )
+
+        summary["sources"] = [
+            {"source": source, **report.to_dict()} for source, report in reports
+        ]
+        summary["skippedSources"] = skipped_sources
+
+        if not all(report.ok for _, report in reports):
+            summary["status"] = "failed"
+            summary["error"] = "Quality checks failed; no data was changed."
+        elif dry_run:
+            summary["status"] = "checked"
+        else:
+            replace_source_observations(staged)
+            promotions = [promote_zillow_observations()]
+
+            if census_api_key:
+                promotions.append(promote_census_observations())
+
+            # Last, so the current population estimate wins over ACS.
+            promotions.append(promote_population_estimates())
+            summary["marketsPromoted"] = len(
+                {market_id for result in promotions for market_id in result["marketIds"]}
+            )
+            summary["skipped"] = [
+                item for result in promotions for item in result["skipped"]
+            ]
+            summary["status"] = "succeeded"
+    except BaseException as error:  # also record Ctrl+C as a failed run
+        summary["status"] = "failed"
+        summary["error"] = f"{type(error).__name__}: {error}"
+
+        if run_id is not None:
+            finish_pipeline_run(run_id, "failed", summary)
+
+        raise
+
+    if run_id is not None:
+        finish_pipeline_run(run_id, summary["status"], summary)
+
+    return summary
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Download, check, and apply fresh market data.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Download and run quality checks without changing the database.",
+    )
+    parser.add_argument(
+        "--csv-dir",
+        type=Path,
+        help=(
+            "Read zhvi.csv, zori.csv, and population.csv from this folder "
+            "instead of downloading them."
+        ),
+    )
+    args = parser.parse_args()
+    initialize_database()
+
+    if not fetch_all_markets():
+        raise SystemExit("No catalog markets found. Seed or import the catalog first.")
+
+    summary = run_refresh(
+        csv_dir=args.csv_dir,
+        dry_run=args.dry_run,
+        census_api_key=os.environ.get("CENSUS_API_KEY") or None,
+    )
+    print(json.dumps(summary, indent=2))
+
+    if summary["status"] == "failed":
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

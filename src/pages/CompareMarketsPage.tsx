@@ -10,6 +10,13 @@ import type { MarketData } from '../types/market'
 import { currency, percent } from '../utils/formatters'
 
 const MAX_SELECTION = 4
+// With hundreds of markets, show the largest few until the user types.
+const DEFAULT_CHOICES = 16
+
+const matchesFilter = (market: MarketData, filter: string) => {
+  const text = filter.trim().toLowerCase().replace(/\bst\.?\s+/g, 'saint ')
+  return `${market.city} ${market.state}`.toLowerCase().includes(text)
+}
 
 export const CompareMarketsPage = () => {
   const [selectedMarketIds, setSelectedMarketIds] = useState<string[]>([
@@ -17,6 +24,7 @@ export const CompareMarketsPage = () => {
     'dallas-tx',
   ])
   const [availableMarkets, setAvailableMarkets] = useState<MarketData[]>([])
+  const [filter, setFilter] = useState('')
   const [selectedMarkets, setSelectedMarkets] = useState<MarketData[]>([])
   const [loadingMarkets, setLoadingMarkets] = useState(true)
   const [loadingComparison, setLoadingComparison] = useState(true)
@@ -147,15 +155,35 @@ export const CompareMarketsPage = () => {
       <SectionHeading
         eyebrow="Market Comparison"
         title="Compare up to four markets"
-        description="Line up yield, growth, affordability, and vacancy metrics to spot stronger rental and investment setups."
+        description="Line up yield, growth, rent burden, and rental vacancy metrics to spot stronger rental and investment setups."
       />
 
       <section className="border border-white/10 bg-black p-4 sm:p-5">
-        <p className="mb-3 text-sm text-zinc-500">
-          Select between 2 and 4 markets
-        </p>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-zinc-500">
+            Select between 2 and 4 markets
+          </p>
+          <input
+            type="search"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder={`Find a city (${availableMarkets.length} markets)`}
+            aria-label="Filter markets"
+            className="h-10 w-full rounded-[6px] border border-white/15 bg-black px-3 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none sm:w-72"
+          />
+        </div>
         <div className="flex flex-wrap gap-2">
-          {availableMarkets.map((market) => {
+          {[
+            // Selected markets always stay visible so they can be removed.
+            ...availableMarkets.filter((market) => selectedMarketIds.includes(market.id)),
+            ...availableMarkets
+              .filter(
+                (market) =>
+                  !selectedMarketIds.includes(market.id) &&
+                  (filter ? matchesFilter(market, filter) : true),
+              )
+              .slice(0, filter ? 40 : DEFAULT_CHOICES),
+          ].map((market) => {
             const selected = selectedMarketIds.includes(market.id)
             const disabled = !selected && selectedMarketIds.length >= MAX_SELECTION
 

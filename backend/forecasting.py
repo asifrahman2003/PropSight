@@ -26,7 +26,7 @@ def build_forecast(
     deltas = {
         "homeValue": average_delta(trend, "homeValue"),
         "rent": average_delta(trend, "rent"),
-        "affordability": average_delta(trend, "affordability"),
+        "rentBurden": average_delta(trend, "rentBurden"),
         "vacancyRate": average_delta(trend, "vacancyRate"),
     }
 
@@ -37,7 +37,7 @@ def build_forecast(
     current = {
         "homeValue": float(last_point["homeValue"]),
         "rent": float(last_point["rent"]),
-        "affordability": float(last_point["affordability"]),
+        "rentBurden": float(last_point["rentBurden"]),
         "vacancyRate": float(last_point["vacancyRate"]),
     }
 
@@ -50,7 +50,7 @@ def build_forecast(
                 "month": format_month(add_months(last_month, index)),
                 "homeValue": round(current["homeValue"]),
                 "rent": round(current["rent"]),
-                "affordability": round(current["affordability"], 1),
+                "rentBurden": round(current["rentBurden"], 1),
                 "vacancyRate": round(current["vacancyRate"], 2),
                 "forecast": True,
             }

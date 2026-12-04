@@ -7,13 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ingestion.names import census_city_name, place_match_key
 from ingestion.zillow import DATE_COLUMN_PATTERN, parse_number
-
-
-PLACE_SUFFIX = re.compile(
-    r"\s+(city|town|village|borough|municipality|CDP)$",
-    flags=re.IGNORECASE,
-)
 
 
 def build_catalog_markets(
@@ -21,12 +16,20 @@ def build_catalog_markets(
     zori_path: Path,
     gazetteer_path: Path,
     population_path: Path,
-    limit: int = 25,
+    limit: int | None = 25,
+    min_population: int = 0,
 ) -> list[dict[str, Any]]:
+    """Build markets for cities with current Zillow home values and rents.
+
+    A city qualifies when it also has Census coordinates and a population
+    estimate of at least ``min_population``. Results are ordered by Zillow's
+    size rank, largest first, and capped at ``limit`` when it is set.
+    """
     zori_rows = read_zillow_rows(zori_path)
     gazetteer = read_gazetteer(gazetteer_path)
     population = read_population(population_path)
     candidates: list[tuple[int, dict[str, Any]]] = []
+    seen_ids: set[str] = set()
 
     with zhvi_path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
@@ -34,29 +37,37 @@ def build_catalog_markets(
         for row in reader:
             city = row.get("RegionName", "").strip()
             state = (row.get("StateName") or row.get("State") or "").strip()
-            key = (normalize_place(city), state.lower())
+            key = place_match_key(city, state)
             zori_row = zori_rows.get(key)
-            place = next(
+            # Same-named places in one state (a city and a village): take the
+            # most populous, which is the one Zillow tracks as a market.
+            place = max(
                 (
                     item
                     for item in gazetteer.get(key, [])
                     if item["GEOID"] in population
                 ),
-                None,
+                key=lambda item: population[item["GEOID"]],
+                default=None,
             )
 
             if not city or not state or zori_row is None or place is None:
                 continue
 
-            market = build_market(row, zori_row, place, population[place["GEOID"]])
-
-            if market is None:
+            if population[place["GEOID"]] < min_population:
                 continue
 
+            market = build_market(row, zori_row, place, population[place["GEOID"]])
+
+            if market is None or market["id"] in seen_ids:
+                continue
+
+            seen_ids.add(market["id"])
             candidates.append((parse_rank(row.get("SizeRank")), market))
 
     candidates.sort(key=lambda item: item[0])
-    return [market for _, market in candidates[:limit]]
+    markets = [market for _, market in candidates]
+    return markets if limit is None else markets[:limit]
 
 
 def read_zillow_rows(path: Path) -> dict[tuple[str, str], dict[str, str]]:
@@ -68,7 +79,7 @@ def read_zillow_rows(path: Path) -> dict[tuple[str, str], dict[str, str]]:
             state = (row.get("StateName") or row.get("State") or "").strip()
 
             if city and state:
-                rows[(normalize_place(city), state.lower())] = row
+                rows[place_match_key(city, state)] = row
 
     return rows
 
@@ -78,22 +89,29 @@ def read_gazetteer(path: Path) -> dict[tuple[str, str], list[dict[str, str]]]:
 
     with path.open(newline="", encoding="utf-8-sig") as file:
         for row in csv.DictReader(file, delimiter="|"):
-            key = (normalize_place(row["NAME"]), row["USPS"].lower())
+            key = place_match_key(census_city_name(row["NAME"]), row["USPS"])
             places.setdefault(key, []).append(row)
 
     return places
 
 
 def read_population(path: Path) -> dict[str, int]:
+    """Latest population estimate per place GEOID (state + place FIPS)."""
     populations: dict[str, int] = {}
 
     with path.open(newline="", encoding="latin-1") as file:
-        for row in csv.DictReader(file):
+        reader = csv.DictReader(file)
+        latest = max(
+            (column for column in reader.fieldnames or [] if column.startswith("POPESTIMATE2")),
+            default="POPESTIMATE2025",
+        )
+
+        for row in reader:
             if row.get("SUMLEV") != "162":
                 continue
 
             geoid = f"{row['STATE']}{row['PLACE']}"
-            populations[geoid] = int(row.get("POPESTIMATE2025") or 0)
+            populations[geoid] = int(row.get(latest) or 0)
 
     return populations
 
@@ -149,6 +167,16 @@ def build_market(
                 "west": longitude - longitude_delta,
             },
         },
+        "provenance": {
+            "population": {
+                "source": "U.S. Census Population Estimates",
+                "observedAt": "2025-07-01",
+                "methodology": (
+                    "Resident population on July 1, 2025 "
+                    "(Vintage 2025 city and town estimates)."
+                ),
+            },
+        },
         "metrics": {
             "typicalHomeValue": home_value,
             "typicalRent": rent,
@@ -185,10 +213,6 @@ def calculate_growth(series: dict[str, float], latest_month: str) -> float:
         return 0
 
     return round(((series[latest_month] / prior_value) - 1) * 100, 2)
-
-
-def normalize_place(value: str) -> str:
-    return PLACE_SUFFIX.sub("", value.strip()).lower()
 
 
 def slugify(value: str) -> str:

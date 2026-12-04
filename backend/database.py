@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import os
 import secrets
 import sqlite3
@@ -12,6 +13,7 @@ from typing import Any, Iterator
 from uuid import uuid4
 
 from ingestion.models import SourceObservation
+from ingestion.names import place_match_key
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -22,7 +24,7 @@ MARKET_LAYER_KEYS = [
     "rentToPriceRatio",
     "rentGrowthYoY",
     "vacancyRate",
-    "affordabilityIndex",
+    "rentBurden",
 ]
 
 MARKET_METRIC_KEYS = {
@@ -31,7 +33,7 @@ MARKET_METRIC_KEYS = {
     "homeGrowthYoY": "home_growth_yoy",
     "rentGrowthYoY": "rent_growth_yoy",
     "vacancyRate": "vacancy_rate",
-    "affordabilityIndex": "affordability_index",
+    "rentBurden": "rent_burden",
     "rentToPriceRatio": "rent_to_price_ratio",
     "population": "population",
 }
@@ -42,7 +44,7 @@ LEGACY_METHODOLOGY = {
     "homeGrowthYoY": "Year-over-year change from the initial curated market baseline.",
     "rentGrowthYoY": "Year-over-year change from the initial curated market baseline.",
     "vacancyRate": "Initial curated vacancy baseline; replace with Census ACS housing-unit data.",
-    "affordabilityIndex": "Initial curated affordability baseline; replace with Census ACS income and rent data.",
+    "rentBurden": "Initial curated rent burden baseline; replace with Census ACS data.",
     "rentToPriceRatio": "Annualized typical rent divided by typical home value.",
     "population": "Initial curated city population baseline; replace with a Census population estimate.",
 }
@@ -80,7 +82,7 @@ CREATE TABLE IF NOT EXISTS markets (
     home_growth_yoy REAL NOT NULL,
     rent_growth_yoy REAL NOT NULL,
     vacancy_rate REAL NOT NULL,
-    affordability_index REAL NOT NULL,
+    rent_burden REAL NOT NULL,
     rent_to_price_ratio REAL NOT NULL,
     latitude REAL NOT NULL,
     longitude REAL NOT NULL,
@@ -90,7 +92,7 @@ CREATE TABLE IF NOT EXISTS markets (
     bound_west REAL NOT NULL,
     region_type TEXT NOT NULL DEFAULT 'city',
     has_vacancy_data INTEGER NOT NULL DEFAULT 1,
-    has_affordability_data INTEGER NOT NULL DEFAULT 1
+    has_rent_burden_data INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS market_zips (
@@ -107,7 +109,7 @@ CREATE TABLE IF NOT EXISTS market_trends (
     month TEXT NOT NULL,
     home_value INTEGER NOT NULL,
     rent INTEGER NOT NULL,
-    affordability REAL NOT NULL,
+    rent_burden REAL NOT NULL,
     vacancy_rate REAL NOT NULL,
     PRIMARY KEY (market_id, sort_order),
     FOREIGN KEY (market_id) REFERENCES markets(id) ON DELETE CASCADE
@@ -146,6 +148,14 @@ CREATE TABLE IF NOT EXISTS market_metric_sources (
     PRIMARY KEY (market_id, metric_key),
     FOREIGN KEY (market_id) REFERENCES markets(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS pipeline_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed')),
+    summary TEXT NOT NULL DEFAULT '{}'
+);
 """
 
 
@@ -171,6 +181,7 @@ def database_connection() -> Iterator[sqlite3.Connection]:
 def initialize_database() -> None:
     with database_connection() as connection:
         connection.executescript(SCHEMA)
+        migrated = rename_affordability_columns(connection)
         ensure_column(
             connection,
             "markets",
@@ -180,10 +191,109 @@ def initialize_database() -> None:
         ensure_column(
             connection,
             "markets",
-            "has_affordability_data",
+            "has_rent_burden_data",
             "INTEGER NOT NULL DEFAULT 1",
         )
+
+        if migrated:
+            # Old values were an affordability index, not a rent burden
+            # percentage; withdraw them until the next Census refresh.
+            connection.execute(
+                "UPDATE markets SET rent_burden = 0, has_rent_burden_data = 0"
+            )
+            connection.execute("UPDATE market_trends SET rent_burden = 0")
+            connection.execute(
+                "DELETE FROM market_metric_sources WHERE metric_key = 'affordabilityIndex'"
+            )
+
         backfill_legacy_provenance(connection)
+        clear_curated_housing_pressure(connection)
+
+
+def table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
+    return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+
+
+def rename_affordability_columns(connection: sqlite3.Connection) -> bool:
+    """Move the old affordability-index columns to rent burden.
+
+    Safe to re-run from a partly migrated database: SQLite applies each
+    ALTER TABLE immediately, so an interrupted run can leave some columns
+    renamed and others not, or both names present. Returns True when the old
+    values still need clearing.
+    """
+    renames = [
+        ("markets", "affordability_index", "rent_burden"),
+        ("markets", "has_affordability_data", "has_rent_burden_data"),
+        ("market_trends", "affordability", "rent_burden"),
+    ]
+    migrated = False
+
+    for table, old_name, new_name in renames:
+        columns = table_columns(connection, table)
+
+        if old_name not in columns:
+            continue
+
+        if new_name in columns:
+            # The old values are discarded below anyway.
+            connection.execute(f"ALTER TABLE {table} DROP COLUMN {old_name}")
+        else:
+            connection.execute(
+                f"ALTER TABLE {table} RENAME COLUMN {old_name} TO {new_name}"
+            )
+
+        migrated = True
+
+    leftover = connection.execute(
+        "SELECT 1 FROM market_metric_sources WHERE metric_key = 'affordabilityIndex' LIMIT 1"
+    ).fetchone()
+    return migrated or leftover is not None
+
+
+def clear_curated_housing_pressure(connection: sqlite3.Connection) -> None:
+    """Withdraw vacancy and rent burden values that never came from a source.
+
+    The original seed markets shipped hand-entered vacancy and rent burden
+    numbers. Those are marked unavailable until Census ACS data replaces them.
+    """
+    curated = {
+        "vacancyRate": ("vacancy_rate", "has_vacancy_data", "vacancy_rate"),
+        "rentBurden": (
+            "rent_burden",
+            "has_rent_burden_data",
+            "rent_burden",
+        ),
+    }
+
+    for metric_key, (column, flag, trend_column) in curated.items():
+        market_ids = [
+            row["market_id"]
+            for row in connection.execute(
+                """
+                SELECT market_id FROM market_metric_sources
+                WHERE metric_key = ? AND source = 'Legacy curated baseline'
+                """,
+                (metric_key,),
+            )
+        ]
+
+        for market_id in market_ids:
+            connection.execute(
+                f"UPDATE markets SET {column} = 0, {flag} = 0 WHERE id = ?",
+                (market_id,),
+            )
+            connection.execute(
+                f"UPDATE market_trends SET {trend_column} = 0 WHERE market_id = ?",
+                (market_id,),
+            )
+            connection.execute(
+                """
+                DELETE FROM market_metric_sources
+                WHERE market_id = ? AND metric_key = ?
+                """,
+                (market_id, metric_key),
+            )
 
 
 def ensure_column(
@@ -267,8 +377,8 @@ def backfill_legacy_provenance(connection: sqlite3.Connection) -> None:
         if market["has_vacancy_data"]:
             available_metrics.append("vacancyRate")
 
-        if market["has_affordability_data"]:
-            available_metrics.append("affordabilityIndex")
+        if market["has_rent_burden_data"]:
+            available_metrics.append("rentBurden")
 
         for metric_key in available_metrics:
             connection.execute(
@@ -448,11 +558,12 @@ def seed_database(markets: list[dict[str, Any]], reset: bool = False) -> int:
                 INSERT INTO markets (
                     id, city, state, metro, county, population, overview,
                     typical_home_value, typical_rent, home_growth_yoy,
-                    rent_growth_yoy, vacancy_rate, affordability_index,
+                    rent_growth_yoy, vacancy_rate, rent_burden,
                     rent_to_price_ratio, latitude, longitude, bound_north,
-                    bound_south, bound_east, bound_west, region_type
+                    bound_south, bound_east, bound_west, region_type,
+                    has_vacancy_data, has_rent_burden_data
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
                 """,
                 (
                     market["id"],
@@ -466,8 +577,6 @@ def seed_database(markets: list[dict[str, Any]], reset: bool = False) -> int:
                     metrics["typicalRent"],
                     metrics["homeGrowthYoY"],
                     metrics["rentGrowthYoY"],
-                    metrics["vacancyRate"],
-                    metrics["affordabilityIndex"],
                     metrics["rentToPriceRatio"],
                     center["latitude"],
                     center["longitude"],
@@ -494,9 +603,9 @@ def seed_database(markets: list[dict[str, Any]], reset: bool = False) -> int:
                 """
                 INSERT INTO market_trends (
                     market_id, sort_order, month, home_value, rent,
-                    affordability, vacancy_rate
+                    rent_burden, vacancy_rate
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, 0, 0)
                 """,
                 [
                     (
@@ -505,8 +614,6 @@ def seed_database(markets: list[dict[str, Any]], reset: bool = False) -> int:
                         trend_point["month"],
                         trend_point["homeValue"],
                         trend_point["rent"],
-                        trend_point["affordability"],
-                        trend_point["vacancyRate"],
                     )
                     for index, trend_point in enumerate(market["trend"])
                 ],
@@ -549,10 +656,10 @@ def insert_catalog_markets(markets: list[dict[str, Any]]) -> list[str]:
                 INSERT INTO markets (
                     id, city, state, metro, county, population, overview,
                     typical_home_value, typical_rent, home_growth_yoy,
-                    rent_growth_yoy, vacancy_rate, affordability_index,
+                    rent_growth_yoy, vacancy_rate, rent_burden,
                     rent_to_price_ratio, latitude, longitude, bound_north,
                     bound_south, bound_east, bound_west, region_type,
-                    has_vacancy_data, has_affordability_data
+                    has_vacancy_data, has_rent_burden_data
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
@@ -571,7 +678,7 @@ def insert_catalog_markets(markets: list[dict[str, Any]]) -> list[str]:
                 """
                 INSERT INTO market_trends (
                     market_id, sort_order, month, home_value, rent,
-                    affordability, vacancy_rate
+                    rent_burden, vacancy_rate
                 ) VALUES (?, ?, ?, ?, ?, 0, 0)
                 """,
                 [
@@ -641,7 +748,8 @@ def fetch_markets_by_ids(market_ids: list[str]) -> list[dict[str, Any]]:
 def fetch_all_markets() -> list[dict[str, Any]]:
     with database_connection() as connection:
         rows = connection.execute(
-            "SELECT * FROM markets ORDER BY city ASC",
+            # Largest cities first: the most useful default order for browsing.
+            "SELECT * FROM markets ORDER BY population DESC, city ASC",
         ).fetchall()
 
         return [serialize_market(connection, row) for row in rows]
@@ -743,6 +851,122 @@ def upsert_source_observations(observations: list[SourceObservation]) -> int:
     return len(observations)
 
 
+def replace_source_observations(
+    observations_by_key: dict[tuple[str, str], list[SourceObservation]],
+) -> int:
+    """Swap the staged rows for each (source, metric) pair in one transaction.
+
+    Either every pair is replaced or, if anything fails, none are, so a
+    refresh never leaves staging half old and half new.
+    """
+    rows = [
+        (
+            observation.source,
+            observation.metric,
+            observation.region_id,
+            observation.region_name,
+            observation.region_type,
+            observation.state,
+            observation.date,
+            observation.value,
+        )
+        for observations in observations_by_key.values()
+        for observation in observations
+    ]
+
+    with database_connection() as connection:
+        for source, metric in observations_by_key:
+            connection.execute(
+                "DELETE FROM source_observations WHERE source = ? AND metric = ?",
+                (source, metric),
+            )
+
+        connection.executemany(
+            """
+            INSERT OR REPLACE INTO source_observations (
+                source, metric, region_id, region_name, region_type,
+                state, observed_at, value
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+
+    return len(rows)
+
+
+def count_source_observations(source: str, metric: str | None = None) -> int:
+    with database_connection() as connection:
+        if metric is None:
+            row = connection.execute(
+                "SELECT COUNT(*) AS count FROM source_observations WHERE source = ?",
+                (source,),
+            ).fetchone()
+        else:
+            row = connection.execute(
+                """
+                SELECT COUNT(*) AS count FROM source_observations
+                WHERE source = ? AND metric = ?
+                """,
+                (source, metric),
+            ).fetchone()
+
+    return int(row["count"] if row else 0)
+
+
+def start_pipeline_run() -> int:
+    with database_connection() as connection:
+        cursor = connection.execute(
+            "INSERT INTO pipeline_runs (started_at, status) VALUES (?, 'running')",
+            (datetime.now(timezone.utc).isoformat(),),
+        )
+
+    return int(cursor.lastrowid)
+
+
+def finish_pipeline_run(run_id: int, status: str, summary: dict[str, Any]) -> None:
+    with database_connection() as connection:
+        connection.execute(
+            """
+            UPDATE pipeline_runs
+            SET finished_at = ?, status = ?, summary = ?
+            WHERE id = ?
+            """,
+            (
+                datetime.now(timezone.utc).isoformat(),
+                status,
+                json.dumps(summary),
+                run_id,
+            ),
+        )
+
+
+def fetch_latest_pipeline_run(status: str | None = None) -> dict[str, Any] | None:
+    query = "SELECT * FROM pipeline_runs"
+    params: tuple[str, ...] = ()
+
+    if status:
+        query += " WHERE status = ?"
+        params = (status,)
+
+    with database_connection() as connection:
+        row = connection.execute(
+            f"{query} ORDER BY id DESC LIMIT 1",
+            params,
+        ).fetchone()
+
+    if row is None:
+        return None
+
+    return {
+        "id": row["id"],
+        "startedAt": row["started_at"],
+        "finishedAt": row["finished_at"],
+        "status": row["status"],
+        "summary": json.loads(row["summary"]),
+    }
+
+
 def delete_source_observations(source: str, metric: str | None = None) -> int:
     with database_connection() as connection:
         if metric:
@@ -799,6 +1023,8 @@ def get_data_source_status() -> dict[str, Any]:
             ),
         },
         "sources": sources,
+        "lastRun": fetch_latest_pipeline_run(),
+        "lastSuccessfulRun": fetch_latest_pipeline_run("succeeded"),
     }
 
 
@@ -822,7 +1048,7 @@ def promote_zillow_observations() -> dict[str, Any]:
         ).fetchall()
         market_rows = connection.execute("SELECT * FROM markets").fetchall()
         market_lookup = {
-            (normalize(row["city"]), normalize(row["state"])): row
+            place_match_key(row["city"], row["state"]): row
             for row in market_rows
         }
         grouped: dict[tuple[str, str], dict[str, Any]] = {}
@@ -833,7 +1059,7 @@ def promote_zillow_observations() -> dict[str, Any]:
             if canonical_metric is None:
                 continue
 
-            key = (normalize(row["region_name"]), normalize(row["state"]))
+            key = place_match_key(row["region_name"], row["state"])
             region = grouped.setdefault(
                 key,
                 {
@@ -922,7 +1148,7 @@ def promote_zillow_observations() -> dict[str, Any]:
                 """
                 INSERT INTO market_trends (
                     market_id, sort_order, month, home_value, rent,
-                    affordability, vacancy_rate
+                    rent_burden, vacancy_rate
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
@@ -933,7 +1159,7 @@ def promote_zillow_observations() -> dict[str, Any]:
                         format_month(month),
                         round(home_series[month]),
                         round(rent_series[month]),
-                        float(market["affordability_index"]),
+                        float(market["rent_burden"]),
                         float(market["vacancy_rate"]),
                     )
                     for index, month in enumerate(trend_months)
@@ -1000,31 +1226,83 @@ def promote_zillow_observations() -> dict[str, Any]:
     }
 
 
+def latest_place_metrics(
+    rows: list[sqlite3.Row],
+) -> dict[tuple[str, str], dict[str, tuple[str, float, str]]]:
+    """Group staged place rows by (city, state), keeping each metric's latest value.
+
+    A few states have two places with the same name (for example a city and a
+    village). When that happens the larger place is kept, since catalog
+    markets are major cities.
+    """
+    by_region: dict[str, dict[str, Any]] = {}
+
+    for row in rows:
+        region = by_region.setdefault(
+            row["region_id"],
+            {
+                "key": place_match_key(row["region_name"], row["state"]),
+                "metrics": {},
+            },
+        )
+        current = region["metrics"].get(row["metric"])
+
+        if current is None or row["observed_at"] > current[0]:
+            region["metrics"][row["metric"]] = (
+                row["observed_at"],
+                float(row["value"]),
+                row["loaded_at"],
+            )
+
+    by_key: dict[tuple[str, str], dict[str, tuple[str, float, str]]] = {}
+
+    for region in by_region.values():
+        existing = by_key.get(region["key"])
+        size = region["metrics"].get("population", ("", 0.0, ""))[1]
+
+        if existing is None or size > existing.get("population", ("", 0.0, ""))[1]:
+            by_key[region["key"]] = region["metrics"]
+
+    return by_key
+
+
+def set_trend_metric_all_months(
+    connection: sqlite3.Connection,
+    market_id: str,
+    column: str,
+    value: float,
+) -> None:
+    """Store a snapshot metric on every trend month.
+
+    ACS values are 5-year estimates with no monthly history, so every month
+    carries the same value. The dashboard shows an unchanging series as a
+    current snapshot instead of drawing it as a trend.
+    """
+    if column not in {"rent_burden", "vacancy_rate"}:
+        raise ValueError(f"Unsupported trend metric: {column}")
+
+    connection.execute(
+        f"UPDATE market_trends SET {column} = ? WHERE market_id = ?",
+        (value, market_id),
+    )
+
+
 def promote_census_observations() -> dict[str, Any]:
     with database_connection() as connection:
         rows = connection.execute(
             """
-            SELECT metric, region_name, state, observed_at, value
+            SELECT region_id, metric, region_name, state, observed_at, value,
+                   loaded_at
             FROM source_observations
             WHERE source = 'census_acs'
-            ORDER BY observed_at
             """
         ).fetchall()
         markets = connection.execute("SELECT * FROM markets").fetchall()
         market_lookup = {
-            (normalize(row["city"]), normalize(row["state"])): row
+            place_match_key(row["city"], row["state"]): row
             for row in markets
         }
-        grouped: dict[tuple[str, str], dict[str, tuple[str, float]]] = {}
-
-        for row in rows:
-            key = (normalize(row["region_name"]), normalize(row["state"]))
-            region = grouped.setdefault(key, {})
-            current = region.get(row["metric"])
-
-            if current is None or row["observed_at"] > current[0]:
-                region[row["metric"]] = (row["observed_at"], float(row["value"]))
-
+        grouped = latest_place_metrics(rows)
         promoted: list[str] = []
         skipped: list[dict[str, str]] = []
 
@@ -1032,41 +1310,74 @@ def promote_census_observations() -> dict[str, Any]:
             market = market_lookup.get(key)
 
             if market is None:
-                skipped.append(
-                    {
-                        "region": f"{key[0]}, {key[1].upper()}",
-                        "reason": "No matching geocoded market exists in the catalog.",
-                    }
-                )
                 continue
 
+            def value(metric: str) -> float | None:
+                entry = metrics.get(metric)
+                return entry[1] if entry else None
+
+            observed_at, _, loaded_at = next(iter(metrics.values()))
+            survey_year = int(observed_at[:4])
+            survey = f"ACS {survey_year - 4}-{survey_year} 5-year estimates"
             updates: dict[str, float | int] = {}
-            population = latest_metric_value(metrics, "population")
-            total_units = latest_metric_value(metrics, "totalHousingUnits")
-            occupied_units = latest_metric_value(metrics, "occupiedHousingUnits")
-            income = latest_metric_value(metrics, "medianHouseholdIncome")
-            gross_rent = latest_metric_value(metrics, "medianGrossRent")
+            provenance: list[tuple[str, str, str, list[str]]] = []
+
+            population = value("population")
+            renter_units = value("renterOccupiedUnits")
+            for_rent = value("forRentUnits")
+            rented_not_occupied = value("rentedNotOccupiedUnits")
+            rent_burden = value("medianRentBurden")
 
             if population is not None:
                 updates["population"] = round(population)
-
-            if total_units and occupied_units is not None:
-                vacancy_rate = max(
-                    0.0,
-                    min(100.0, ((total_units - occupied_units) / total_units) * 100),
-                )
-                updates["vacancy_rate"] = round(vacancy_rate, 2)
-                updates["has_vacancy_data"] = 1
-
-            if income and gross_rent:
-                annual_rent_share = (gross_rent * 12 / income) * 100
-
-                if annual_rent_share > 0:
-                    updates["affordability_index"] = round(
-                        min(100.0, (30 / annual_rent_share) * 100),
-                        2,
+                provenance.append(
+                    (
+                        "population",
+                        "U.S. Census ACS",
+                        f"Total population, {survey}.",
+                        [],
                     )
-                    updates["has_affordability_data"] = 1
+                )
+
+            rental_stock = (renter_units or 0) + (for_rent or 0) + (
+                rented_not_occupied or 0
+            )
+
+            if for_rent is not None and renter_units is not None and rental_stock:
+                updates["vacancy_rate"] = round(for_rent / rental_stock * 100, 2)
+                updates["has_vacancy_data"] = 1
+                provenance.append(
+                    (
+                        "vacancyRate",
+                        "U.S. Census ACS",
+                        "Rental vacancy rate: vacant units for rent divided by "
+                        "renter-occupied, for-rent, and rented-but-unoccupied "
+                        f"units, {survey}.",
+                        [],
+                    )
+                )
+            else:
+                skipped.append(
+                    {
+                        "region": f"{market['city']}, {market['state']}",
+                        "reason": "Rental vacancy inputs are missing.",
+                    }
+                )
+
+            if rent_burden is not None:
+                updates["rent_burden"] = round(rent_burden, 1)
+                updates["has_rent_burden_data"] = 1
+                provenance.append(
+                    (
+                        "rentBurden",
+                        "U.S. Census ACS",
+                        "Median gross rent as a percentage of household income "
+                        f"for renter households (table B25071), {survey}. Above "
+                        "30% is considered rent-burdened; the Census tops this "
+                        "measure out at 50%.",
+                        [],
+                    )
+                )
 
             if not updates:
                 continue
@@ -1078,19 +1389,31 @@ def promote_census_observations() -> dict[str, Any]:
             )
 
             if "vacancy_rate" in updates:
-                update_latest_trend_metric(
+                set_trend_metric_all_months(
                     connection,
                     market["id"],
                     "vacancy_rate",
                     float(updates["vacancy_rate"]),
                 )
 
-            if "affordability_index" in updates:
-                update_latest_trend_metric(
+            if "rent_burden" in updates:
+                set_trend_metric_all_months(
                     connection,
                     market["id"],
-                    "affordability",
-                    float(updates["affordability_index"]),
+                    "rent_burden",
+                    float(updates["rent_burden"]),
+                )
+
+            for metric_key, source, methodology, derived_from in provenance:
+                upsert_metric_provenance(
+                    connection,
+                    market["id"],
+                    metric_key,
+                    source,
+                    observed_at,
+                    loaded_at,
+                    methodology,
+                    derived_from,
                 )
 
             promoted.append(market["id"])
@@ -1101,6 +1424,52 @@ def promote_census_observations() -> dict[str, Any]:
         "marketsPromoted": len(promoted),
         "marketIds": promoted,
         "skipped": skipped,
+    }
+
+
+def promote_population_estimates() -> dict[str, Any]:
+    with database_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT region_id, metric, region_name, state, observed_at, value,
+                   loaded_at
+            FROM source_observations
+            WHERE source = 'census_pep' AND metric = 'population'
+            """
+        ).fetchall()
+        markets = connection.execute("SELECT * FROM markets").fetchall()
+        grouped = latest_place_metrics(rows)
+        promoted: list[str] = []
+
+        for market in markets:
+            metrics = grouped.get(place_match_key(market["city"], market["state"]))
+
+            if not metrics or "population" not in metrics:
+                continue
+
+            observed_at, population, loaded_at = metrics["population"]
+            connection.execute(
+                "UPDATE markets SET population = ? WHERE id = ?",
+                (round(population), market["id"]),
+            )
+            upsert_metric_provenance(
+                connection,
+                market["id"],
+                "population",
+                "U.S. Census Population Estimates",
+                observed_at,
+                loaded_at,
+                f"Resident population on July 1, {observed_at[:4]} "
+                f"(Vintage {observed_at[:4]} city and town estimates).",
+            )
+            promoted.append(market["id"])
+
+    return {
+        "source": "census_pep",
+        "regionsEvaluated": len(grouped),
+        "marketsPromoted": len(promoted),
+        "marketIds": promoted,
+        "skipped": [],
     }
 
 
@@ -1175,6 +1544,8 @@ def promote_source_observations() -> dict[str, Any]:
     results = [
         promote_zillow_observations(),
         promote_census_observations(),
+        # After ACS, so the more current population estimate wins.
+        promote_population_estimates(),
         promote_hud_observations(),
     ]
 
@@ -1190,21 +1561,13 @@ def promote_source_observations() -> dict[str, Any]:
     }
 
 
-def latest_metric_value(
-    metrics: dict[str, tuple[str, float]],
-    metric: str,
-) -> float | None:
-    value = metrics.get(metric)
-    return value[1] if value else None
-
-
 def update_latest_trend_metric(
     connection: sqlite3.Connection,
     market_id: str,
     column: str,
     value: float | int,
 ) -> None:
-    allowed_columns = {"rent", "affordability", "vacancy_rate"}
+    allowed_columns = {"rent", "rent_burden", "vacancy_rate"}
 
     if column not in allowed_columns:
         raise ValueError(f"Unsupported trend metric: {column}")
@@ -1267,11 +1630,20 @@ def parse_display_month(value: str | None) -> str | None:
             return None
 
 
+def search_text(value: str) -> str:
+    """Lowercase text for search, treating "St." and "Saint" as the same word."""
+    text = normalize(value)
+    text = re.sub(r"\bst\.?\s+", "saint ", text)
+    text = re.sub(r"\bste\.?\s+", "sainte ", text)
+    text = re.sub(r"[.'\u2019]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def search_markets(
     query: str,
     limit: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    normalized_query = normalize(query)
+    normalized_query = search_text(query)
     all_markets = fetch_all_markets()
 
     if normalized_query:
@@ -1283,7 +1655,11 @@ def search_markets(
             market for market in matched_markets if market["search"]["score"] > 0
         ]
         matched_markets.sort(
-            key=lambda market: (-market["search"]["score"], market["city"]),
+            key=lambda market: (
+                -market["search"]["score"],
+                -market["population"],
+                market["city"],
+            ),
         )
     else:
         matched_markets = [
@@ -1348,10 +1724,18 @@ def serialize_market(
     ).fetchall()
     trend_rows = connection.execute(
         """
-        SELECT month, home_value, rent, affordability, vacancy_rate
+        SELECT month, home_value, rent, rent_burden, vacancy_rate
         FROM market_trends
         WHERE market_id = ?
         ORDER BY sort_order ASC
+        """,
+        (row["id"],),
+    ).fetchall()
+    provenance_rows = connection.execute(
+        """
+        SELECT metric_key, source, observed_at, methodology
+        FROM market_metric_sources
+        WHERE market_id = ?
         """,
         (row["id"],),
     ).fetchall()
@@ -1395,19 +1779,27 @@ def serialize_market(
             "homeGrowthYoY": row["home_growth_yoy"],
             "rentGrowthYoY": row["rent_growth_yoy"],
             "vacancyRate": row["vacancy_rate"],
-            "affordabilityIndex": row["affordability_index"],
+            "rentBurden": row["rent_burden"],
             "rentToPriceRatio": row["rent_to_price_ratio"],
         },
         "dataCoverage": {
             "vacancyRate": bool(row["has_vacancy_data"]),
-            "affordabilityIndex": bool(row["has_affordability_data"]),
+            "rentBurden": bool(row["has_rent_burden_data"]),
+        },
+        "provenance": {
+            provenance_row["metric_key"]: {
+                "source": provenance_row["source"],
+                "observedAt": provenance_row["observed_at"],
+                "methodology": provenance_row["methodology"],
+            }
+            for provenance_row in provenance_rows
         },
         "trend": [
             {
                 "month": trend_row["month"],
                 "homeValue": trend_row["home_value"],
                 "rent": trend_row["rent"],
-                "affordability": trend_row["affordability"],
+                "rentBurden": trend_row["rent_burden"],
                 "vacancyRate": trend_row["vacancy_rate"],
             }
             for trend_row in trend_rows
@@ -1439,11 +1831,11 @@ def attach_search_metadata(
     score = 0
 
     for field, values in candidates.items():
-        if any(normalized_query in normalize(value) for value in values):
+        if any(normalized_query in search_text(value) for value in values):
             matched_fields.append(field)
             score += weights[field]
 
-        if any(normalized_query == normalize(value) for value in values):
+        if any(normalized_query == search_text(value) for value in values):
             score += 25
 
     primary_match = f"{market['city']}, {market['state']}"

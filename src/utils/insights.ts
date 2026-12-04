@@ -17,9 +17,10 @@ export const getMarketInsights = (metrics: MarketMetrics): Insight[] => {
     })
   }
 
-  if (metrics.affordabilityIndex < 70) {
+  // 30% is the federal rent-burden line; 33%+ marks cities clearly above it.
+  if (metrics.rentBurden >= 33) {
     insights.push({
-      label: 'Higher affordability pressure',
+      label: 'High renter cost burden',
       tone: 'caution',
     })
   }

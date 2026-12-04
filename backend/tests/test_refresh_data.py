@@ -1,0 +1,434 @@
+from __future__ import annotations
+
+import csv
+import os
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+os.environ.setdefault(
+    "PROPSIGHT_DB_PATH",
+    str(Path(tempfile.gettempdir()) / "propsight-refresh-test-default.db"),
+)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import database  # noqa: E402
+from database import (  # noqa: E402
+    count_source_observations,
+    fetch_latest_pipeline_run,
+    fetch_market,
+    get_data_source_status,
+    seed_database,
+)
+from ingestion.census import CensusApiError  # noqa: E402
+from ingestion.models import SourceObservation  # noqa: E402
+from market_seed import MARKET_SEED  # noqa: E402
+from quality import check_place_source, check_zillow_metric  # noqa: E402
+from refresh_data import run_refresh  # noqa: E402
+
+MONTHS = ["2026-07-31", "2026-08-31", "2026-09-30"]
+TODAY = date(2026, 10, 15)
+
+# City -> monthly values for the three fixture months.
+HOME_VALUES = {
+    ("Phoenix", "AZ"): [400_000, 401_000, 402_000],
+    ("Tucson", "AZ"): [320_000, 321_000, 322_000],
+    ("Dallas", "TX"): [300_000, 301_000, 302_000],
+    ("Atlanta", "GA"): [380_000, 381_000, 382_000],
+}
+RENTS = {
+    ("Phoenix", "AZ"): [1_570, 1_575, 1_580],
+    ("Tucson", "AZ"): [1_420, 1_425, 1_430],
+    ("Dallas", "TX"): [1_590, 1_595, 1_600],
+    ("Atlanta", "GA"): [1_940, 1_945, 1_950],
+}
+
+
+# (state FIPS, place FIPS, Census name, state name, 2025 population)
+PLACES = [
+    ("04", "55000", "Phoenix city", "Arizona", 1_665_481),
+    ("04", "77000", "Tucson city", "Arizona", 548_371),
+    ("48", "19000", "Dallas city", "Texas", 1_329_491),
+    ("13", "04000", "Atlanta city", "Georgia", 529_110),
+]
+
+
+def write_population_csv(path: Path, places=PLACES) -> None:
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(
+            ["SUMLEV", "STATE", "COUNTY", "PLACE", "NAME", "STNAME",
+             "POPESTIMATE2024", "POPESTIMATE2025"]
+        )
+        writer.writerow(["040", "04", "000", "00000", "Arizona", "Arizona", 1, 1])
+
+        for state, place, name, state_name, population in places:
+            writer.writerow(
+                ["162", state, "000", place, name, state_name, population - 1, population]
+            )
+            # County part of the same city; must be ignored.
+            writer.writerow(["157", state, "013", place, name, state_name, 5, 5])
+
+
+def fake_acs(api_key: str) -> list[dict[str, object]]:
+    profiles = []
+
+    for state, place, name, state_name, population in PLACES:
+        profiles.append(
+            {
+                "name": f"{name}, {state_name}",
+                "stateFips": state,
+                "placeFips": place,
+                "year": 2024,
+                "population": population,
+                "medianHouseholdIncome": 72_000,
+                "medianGrossRent": 1_500,
+                "totalHousingUnits": 700_000,
+                "occupiedHousingUnits": 650_000,
+                "ownerOccupiedUnits": 350_000,
+                "renterOccupiedUnits": 300_000,
+                "forRentUnits": 18_000,
+                "rentedNotOccupiedUnits": 2_000,
+                "medianRentBurden": 31.4,
+            }
+        )
+
+    return profiles
+
+
+def write_zillow_csv(path: Path, values: dict[tuple[str, str], list[float]]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(
+            ["RegionID", "SizeRank", "RegionName", "RegionType", "StateName", *MONTHS]
+        )
+
+        for index, ((city, state), series) in enumerate(values.items()):
+            writer.writerow([1000 + index, index, city, "city", state, *series])
+
+
+class RefreshDataTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.original_db_path = database.DB_PATH
+        database.DB_PATH = Path(self.temp_dir.name) / "refresh.db"
+        seed_database(MARKET_SEED)
+        self.csv_dir = Path(self.temp_dir.name) / "csv"
+        self.csv_dir.mkdir()
+        self.write_fixtures(HOME_VALUES, RENTS)
+
+    def tearDown(self) -> None:
+        database.DB_PATH = self.original_db_path
+        self.temp_dir.cleanup()
+
+    def write_fixtures(self, home_values, rents, places=PLACES) -> None:
+        write_zillow_csv(self.csv_dir / "zhvi.csv", home_values)
+        write_zillow_csv(self.csv_dir / "zori.csv", rents)
+        write_population_csv(self.csv_dir / "population.csv", places)
+
+    def test_successful_refresh_updates_markets_and_records_run(self) -> None:
+        summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        self.assertEqual(summary["status"], "succeeded")
+        self.assertEqual(summary["marketsPromoted"], 4)
+        zillow = [s for s in summary["sources"] if s["source"] == "zillow"]
+        self.assertEqual({source["latestMonth"] for source in zillow}, {"2026-09"})
+        self.assertEqual(summary["skippedSources"][0]["source"], "census_acs")
+
+        phoenix = fetch_market("phoenix-az")
+        self.assertEqual(phoenix["metrics"]["typicalHomeValue"], 402_000)
+        self.assertEqual(phoenix["metrics"]["typicalRent"], 1_580)
+        self.assertEqual(phoenix["population"], 1_665_481)
+        # Seed markets never carry vacancy or rent burden, so they stay unavailable
+        # until ACS data arrives.
+        self.assertFalse(phoenix["dataCoverage"]["vacancyRate"])
+        self.assertFalse(phoenix["dataCoverage"]["rentBurden"])
+
+        status = get_data_source_status()
+        self.assertEqual(status["lastRun"]["status"], "succeeded")
+        self.assertEqual(status["lastSuccessfulRun"]["id"], status["lastRun"]["id"])
+
+    def test_failed_check_changes_nothing(self) -> None:
+        run_refresh(csv_dir=self.csv_dir, today=TODAY)
+        before = fetch_market("phoenix-az")
+        staged_before = count_source_observations("zillow", "zhvi")
+
+        broken = dict(HOME_VALUES)
+        broken[("Phoenix", "AZ")] = [400_000, 401_000, 5]
+        self.write_fixtures(broken, RENTS)
+        summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        self.assertEqual(summary["status"], "failed")
+        zhvi_errors = summary["sources"][0]["errors"]
+        self.assertTrue(any("Phoenix" in error for error in zhvi_errors))
+        self.assertEqual(fetch_market("phoenix-az")["metrics"], before["metrics"])
+        self.assertEqual(count_source_observations("zillow", "zhvi"), staged_before)
+        self.assertEqual(fetch_latest_pipeline_run()["status"], "failed")
+        self.assertEqual(
+            fetch_latest_pipeline_run("succeeded")["status"], "succeeded"
+        )
+
+    def test_missing_cities_block_the_refresh(self) -> None:
+        partial = {key: HOME_VALUES[key] for key in list(HOME_VALUES)[:2]}
+        self.write_fixtures(partial, RENTS)
+
+        summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        self.assertEqual(summary["status"], "failed")
+        self.assertIn("Only 2 of 4", summary["sources"][0]["errors"][0])
+        self.assertEqual(count_source_observations("zillow", "zhvi"), 0)
+
+    def test_dry_run_checks_without_writing(self) -> None:
+        summary = run_refresh(csv_dir=self.csv_dir, dry_run=True, today=TODAY)
+
+        self.assertEqual(summary["status"], "checked")
+        self.assertEqual(count_source_observations("zillow", "zhvi"), 0)
+        self.assertIsNone(fetch_latest_pipeline_run())
+
+    def test_downloads_when_no_csv_dir_is_given(self) -> None:
+        requested: list[str] = []
+
+        def fake_download(url: str, destination: Path) -> None:
+            requested.append(url)
+            name = destination.name
+            destination.write_bytes((self.csv_dir / name).read_bytes())
+
+        summary = run_refresh(today=TODAY, download=fake_download)
+
+        self.assertEqual(summary["status"], "succeeded")
+        self.assertEqual(len(requested), 3)
+
+    def test_acs_fills_rental_vacancy_and_rent_burden(self) -> None:
+        summary = run_refresh(
+            csv_dir=self.csv_dir,
+            today=TODAY,
+            census_api_key="test-key",
+            fetch_acs=fake_acs,
+        )
+
+        self.assertEqual(summary["status"], "succeeded")
+        self.assertEqual(summary["skippedSources"], [])
+        phoenix = fetch_market("phoenix-az")
+
+        # 18,000 for rent / (300,000 + 18,000 + 2,000) = 5.625%
+        self.assertEqual(phoenix["metrics"]["vacancyRate"], 5.62)
+        self.assertEqual(phoenix["metrics"]["rentBurden"], 31.4)
+        self.assertTrue(phoenix["dataCoverage"]["rentBurden"])
+        self.assertTrue(phoenix["dataCoverage"]["vacancyRate"])
+        # Population estimate (newer) wins over the ACS 5-year population.
+        self.assertEqual(phoenix["population"], 1_665_481)
+        trend_vacancy = {point["vacancyRate"] for point in phoenix["trend"]}
+        self.assertEqual(trend_vacancy, {5.62})
+
+    def test_rejected_census_key_fails_cleanly(self) -> None:
+        def rejecting_acs(api_key: str) -> list[dict[str, object]]:
+            raise CensusApiError("The Census API rejected CENSUS_API_KEY.")
+
+        summary = run_refresh(
+            csv_dir=self.csv_dir,
+            today=TODAY,
+            census_api_key="inactive-key",
+            fetch_acs=rejecting_acs,
+        )
+
+        self.assertEqual(summary["status"], "failed")
+        acs = next(s for s in summary["sources"] if s["source"] == "census_acs")
+        self.assertIn("rejected", acs["errors"][0])
+        self.assertEqual(count_source_observations("zillow", "zhvi"), 0)
+        self.assertEqual(fetch_latest_pipeline_run()["status"], "failed")
+
+    def test_bad_acs_data_blocks_the_refresh(self) -> None:
+        def broken_acs(api_key: str) -> list[dict[str, object]]:
+            profiles = fake_acs(api_key)
+            profiles[0]["medianRentBurden"] = 75.0
+            return profiles
+
+        summary = run_refresh(
+            csv_dir=self.csv_dir,
+            today=TODAY,
+            census_api_key="test-key",
+            fetch_acs=broken_acs,
+        )
+
+        self.assertEqual(summary["status"], "failed")
+        acs = next(s for s in summary["sources"] if s["source"] == "census_acs")
+        self.assertIn("medianRentBurden", acs["errors"][0])
+        self.assertEqual(count_source_observations("census_acs"), 0)
+
+    def test_crash_is_recorded_as_failed_run(self) -> None:
+        def broken_download(url: str, destination: Path) -> None:
+            raise ConnectionError("network down")
+
+        with self.assertRaises(ConnectionError):
+            run_refresh(today=TODAY, download=broken_download)
+
+        run = fetch_latest_pipeline_run()
+        self.assertEqual(run["status"], "failed")
+        self.assertIn("network down", run["summary"]["error"])
+
+
+class RentBurdenMigrationTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.original_db_path = database.DB_PATH
+        database.DB_PATH = Path(self.temp_dir.name) / "migrate.db"
+        seed_database(MARKET_SEED)
+
+    def tearDown(self) -> None:
+        database.DB_PATH = self.original_db_path
+        self.temp_dir.cleanup()
+
+    def test_old_affordability_columns_are_renamed_and_cleared(self) -> None:
+        # Recreate the pre-rename layout with an old index value in place.
+        with database.database_connection() as connection:
+            connection.execute(
+                "ALTER TABLE markets RENAME COLUMN rent_burden TO affordability_index"
+            )
+            connection.execute(
+                "ALTER TABLE markets RENAME COLUMN has_rent_burden_data "
+                "TO has_affordability_data"
+            )
+            connection.execute(
+                "ALTER TABLE market_trends RENAME COLUMN rent_burden TO affordability"
+            )
+            connection.execute(
+                "UPDATE markets SET affordability_index = 100, has_affordability_data = 1"
+            )
+
+        database.initialize_database()
+
+        with database.database_connection() as connection:
+            columns = database.table_columns(connection, "markets")
+
+        self.assertIn("rent_burden", columns)
+        self.assertNotIn("affordability_index", columns)
+        phoenix = fetch_market("phoenix-az")
+        self.assertEqual(phoenix["metrics"]["rentBurden"], 0)
+        self.assertFalse(phoenix["dataCoverage"]["rentBurden"])
+
+
+    def test_partly_migrated_database_finishes_cleanly(self) -> None:
+        # An interrupted run: markets renamed, both flag columns present,
+        # trends still old, and an old provenance row left behind.
+        with database.database_connection() as connection:
+            connection.execute(
+                "ALTER TABLE markets ADD COLUMN has_affordability_data INTEGER "
+                "NOT NULL DEFAULT 1"
+            )
+            connection.execute(
+                "ALTER TABLE market_trends RENAME COLUMN rent_burden TO affordability"
+            )
+            connection.execute("UPDATE markets SET rent_burden = 100, has_rent_burden_data = 1")
+            connection.execute(
+                "INSERT INTO market_metric_sources (market_id, metric_key, source, "
+                "methodology) VALUES ('phoenix-az', 'affordabilityIndex', 'old', 'old')"
+            )
+
+        database.initialize_database()
+        database.initialize_database()  # and again: nothing left to do
+
+        with database.database_connection() as connection:
+            markets = database.table_columns(connection, "markets")
+            trends = database.table_columns(connection, "market_trends")
+
+        self.assertNotIn("has_affordability_data", markets)
+        self.assertIn("rent_burden", trends)
+        self.assertNotIn("affordability", trends)
+        phoenix = fetch_market("phoenix-az")
+        self.assertEqual(phoenix["metrics"]["rentBurden"], 0)
+        self.assertNotIn("affordabilityIndex", phoenix["provenance"])
+
+
+class QualityCheckTestCase(unittest.TestCase):
+    catalog = {(f"city{index}", "az") for index in range(10)}
+
+    def observations(self, values: dict[str, list[float]]) -> list[SourceObservation]:
+        return [
+            SourceObservation(
+                source="zillow",
+                metric="zori",
+                region_id=city,
+                region_name=city,
+                region_type="city",
+                state="AZ",
+                date=month,
+                value=value,
+            )
+            for city, series in values.items()
+            for month, value in zip(MONTHS, series, strict=True)
+        ]
+
+    def test_one_month_jump_is_an_error(self) -> None:
+        values = {city: [1500, 1500, 1500] for city, _ in self.catalog}
+        values["city3"] = [1500, 1500, 2000]
+
+        report = check_zillow_metric(
+            self.observations(values), "zori", self.catalog, 0, TODAY
+        )
+
+        self.assertFalse(report.ok)
+        self.assertIn("+33.3%", report.errors[0])
+
+    def test_one_missing_city_is_only_a_warning(self) -> None:
+        values = {city: [1500, 1510, 1520] for city, _ in self.catalog}
+        del values["city9"]
+
+        report = check_zillow_metric(
+            self.observations(values), "zori", self.catalog, 0, TODAY
+        )
+
+        self.assertTrue(report.ok)
+        self.assertIn("City9", report.warnings[0])
+
+    def test_stale_data_is_a_warning(self) -> None:
+        values = {city: [1500, 1510, 1520] for city, _ in self.catalog}
+
+        report = check_zillow_metric(
+            self.observations(values), "zori", self.catalog, 0, date(2027, 6, 1)
+        )
+
+        self.assertTrue(report.ok)
+        self.assertTrue(any("months old" in warning for warning in report.warnings))
+
+    def test_implausible_rental_vacancy_is_an_error(self) -> None:
+        catalog = {("phoenix", "az")}
+        observations = [
+            SourceObservation("census_acs", metric, "place:04:55000", "Phoenix",
+                              "place", "AZ", "2024-01-01", value)
+            for metric, value in {
+                "population": 1_600_000,
+                "medianHouseholdIncome": 70_000,
+                "medianGrossRent": 1_400,
+                "renterOccupiedUnits": 1_000,
+                "forRentUnits": 900,
+                "rentedNotOccupiedUnits": 0,
+            }.items()
+        ]
+
+        report = check_place_source(
+            "acs",
+            observations,
+            ["population", "medianHouseholdIncome", "medianGrossRent",
+             "renterOccupiedUnits", "forRentUnits", "rentedNotOccupiedUnits"],
+            catalog,
+            0,
+        )
+
+        self.assertFalse(report.ok)
+        self.assertIn("rental vacancy", report.errors[0])
+
+    def test_much_smaller_file_is_an_error(self) -> None:
+        values = {city: [1500, 1510, 1520] for city, _ in self.catalog}
+
+        report = check_zillow_metric(
+            self.observations(values), "zori", self.catalog, 1000, TODAY
+        )
+
+        self.assertFalse(report.ok)
+        self.assertIn("truncated", report.errors[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

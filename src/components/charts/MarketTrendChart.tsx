@@ -124,7 +124,7 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
         Market Pressure
       </p>
       <p className="mt-1 font-heading text-base font-semibold text-white">
-        Affordability Index vs Vacancy Rate
+        Rent Burden vs Rental Vacancy
       </p>
       <div className="mt-4 h-60 min-w-0 w-full sm:mt-5 sm:h-72">
         <ResponsiveContainer
@@ -142,11 +142,12 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
               minTickGap={24}
             />
             <YAxis
-              yAxisId="affordability"
+              yAxisId="rentBurden"
               tick={TICK}
               axisLine={false}
               tickLine={false}
-              width={36}
+              tickFormatter={(v) => `${v}%`}
+              width={42}
             />
             <YAxis
               yAxisId="vacancy"
@@ -160,18 +161,14 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
             <Tooltip
               contentStyle={tooltipStyle}
               labelStyle={{ color: '#71717a', marginBottom: 4 }}
-              formatter={(value, name) =>
-                name === 'Vacancy Rate'
-                  ? [percent(Number(value)), name]
-                  : [Number(value).toFixed(1), name]
-              }
+              formatter={(value, name) => [percent(Number(value)), name]}
             />
             <Legend wrapperStyle={{ fontSize: 11, color: '#71717a' }} />
             <Line
-              yAxisId="affordability"
+              yAxisId="rentBurden"
               type="monotone"
-              dataKey="affordability"
-              name="Affordability Index"
+              dataKey="rentBurden"
+              name="Rent Burden"
               stroke="#e4e4e7"
               strokeWidth={2}
               dot={false}
@@ -184,7 +181,7 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
               yAxisId="vacancy"
               type="monotone"
               dataKey="vacancyRate"
-              name="Vacancy Rate"
+              name="Rental Vacancy"
               stroke="#818cf8"
               strokeWidth={2}
               dot={false}

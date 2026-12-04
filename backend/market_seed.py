@@ -24,18 +24,14 @@ def build_trend(
     home_step: int,
     rent_start: int,
     rent_step: int,
-    affordability_start: float,
-    affordability_step: float,
-    vacancy_start: float,
-    vacancy_step: float,
 ) -> list[dict[str, float | int | str]]:
+    # Placeholder history only; `npm run refresh:data` replaces it with Zillow
+    # data. Rental vacancy and rent burden come solely from Census ACS.
     return [
         {
             "month": month,
             "homeValue": home_start + index * home_step,
             "rent": rent_start + index * rent_step,
-            "affordability": round(affordability_start + index * affordability_step, 2),
-            "vacancyRate": round(vacancy_start + index * vacancy_step, 2),
         }
         for index, month in enumerate(MONTHS)
     ]
@@ -78,7 +74,7 @@ MARKET_SEED: list[dict[str, Any]] = [
         "county": "Maricopa County",
         "zipSamples": ["85003", "85016", "85032"],
         "population": 1625000,
-        "overview": "Phoenix is showing solid long-term price momentum with moderate rental growth and increasing pressure on affordability.",
+        "overview": "Phoenix is showing solid long-term price momentum with moderate rental growth.",
         "geo": create_geo(
             "phoenix-az",
             "Phoenix, AZ",
@@ -91,11 +87,9 @@ MARKET_SEED: list[dict[str, Any]] = [
             "typicalRent": 2290,
             "homeGrowthYoY": 6.4,
             "rentGrowthYoY": 2.8,
-            "vacancyRate": 5.9,
-            "affordabilityIndex": 66,
             "rentToPriceRatio": 5.7,
         },
-        "trend": build_trend(454000, 2550, 2205, 8, 72, -0.5, 5.4, 0.05),
+        "trend": build_trend(454000, 2550, 2205, 8),
     },
     {
         "id": "tucson-az",
@@ -105,7 +99,7 @@ MARKET_SEED: list[dict[str, Any]] = [
         "county": "Pima County",
         "zipSamples": ["85705", "85710", "85745"],
         "population": 547000,
-        "overview": "Tucson maintains a stronger rent-to-price balance than many large metros, with steadier appreciation and more manageable affordability pressure.",
+        "overview": "Tucson maintains a stronger rent-to-price balance than many large metros, with steadier appreciation.",
         "geo": create_geo(
             "tucson-az",
             "Tucson, AZ",
@@ -118,11 +112,9 @@ MARKET_SEED: list[dict[str, Any]] = [
             "typicalRent": 1840,
             "homeGrowthYoY": 4.1,
             "rentGrowthYoY": 3.5,
-            "vacancyRate": 5.2,
-            "affordabilityIndex": 73,
             "rentToPriceRatio": 6.2,
         },
-        "trend": build_trend(340000, 1380, 1770, 6, 76, -0.3, 5.0, 0.02),
+        "trend": build_trend(340000, 1380, 1770, 6),
     },
     {
         "id": "dallas-tx",
@@ -145,11 +137,9 @@ MARKET_SEED: list[dict[str, Any]] = [
             "typicalRent": 2140,
             "homeGrowthYoY": 5.2,
             "rentGrowthYoY": 4.0,
-            "vacancyRate": 6.1,
-            "affordabilityIndex": 70,
             "rentToPriceRatio": 6.4,
         },
-        "trend": build_trend(383000, 1730, 2060, 7, 74, -0.35, 5.7, 0.04),
+        "trend": build_trend(383000, 1730, 2060, 7),
     },
     {
         "id": "atlanta-ga",
@@ -159,7 +149,7 @@ MARKET_SEED: list[dict[str, Any]] = [
         "county": "Fulton County",
         "zipSamples": ["30303", "30318", "30342"],
         "population": 510000,
-        "overview": "Atlanta shows strong renter demand and stable yield potential, though affordability pressure is rising in core neighborhoods.",
+        "overview": "Atlanta shows strong renter demand and stable yield potential.",
         "geo": create_geo(
             "atlanta-ga",
             "Atlanta, GA",
@@ -172,10 +162,8 @@ MARKET_SEED: list[dict[str, Any]] = [
             "typicalRent": 2195,
             "homeGrowthYoY": 5.6,
             "rentGrowthYoY": 4.3,
-            "vacancyRate": 5.8,
-            "affordabilityIndex": 68,
             "rentToPriceRatio": 6.3,
         },
-        "trend": build_trend(397000, 1900, 2100, 8, 73, -0.4, 5.4, 0.03),
+        "trend": build_trend(397000, 1900, 2100, 8),
     },
 ]

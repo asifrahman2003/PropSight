@@ -49,8 +49,9 @@ def get_market_insights(
             {"label": "Fast home appreciation, weaker cash flow", "tone": "caution"}
         )
 
-    if coverage.get("affordabilityIndex", True) and metrics["affordabilityIndex"] < 70:
-        insights.append({"label": "Higher affordability pressure", "tone": "caution"})
+    # 30% is the federal rent-burden line; 33%+ marks cities clearly above it.
+    if coverage.get("rentBurden", True) and metrics["rentBurden"] >= 33:
+        insights.append({"label": "High renter cost burden", "tone": "caution"})
 
     if coverage.get("vacancyRate", True) and metrics["vacancyRate"] <= 5.5:
         insights.append({"label": "Lower vacancy pressure", "tone": "positive"})
