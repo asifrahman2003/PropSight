@@ -1,19 +1,34 @@
-import { motion } from 'framer-motion'
-import { ArrowLeft, Bookmark, BookmarkCheck } from 'lucide-react'
+import { ArrowRight, Bookmark } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ChartHeader } from '../components/charts/ChartParts'
 import { ForecastProjectionChart } from '../components/charts/ForecastProjectionChart'
 import { MarketHistoryChart } from '../components/charts/HistoryCharts'
-import { YearlyPressureChart } from '../components/charts/MarketTrendChart'
-import { InsightBadge } from '../components/market/InsightBadge'
-import { MetricCard } from '../components/market/MetricCard'
+import { YearlyPressureChart } from '../components/charts/YearlyPressureChart'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
-import { SectionHeading } from '../components/shared/SectionHeading'
+import { ButtonLink, Gauge } from '../components/ui/primitives'
 import { useWatchlist } from '../context/watchlist'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { changeColor, fmtChange, fmtPct, fmtUSD } from '../lib/format'
+import { sourceLine } from '../lib/provenance'
 import { marketsApi } from '../services/marketsApi'
-import type { Insight, MarketData, MarketForecast } from '../types/market'
+import type { Insight, MarketData, MarketForecast, MetricProvenance } from '../types/market'
 import { calculatorLink } from '../utils/calculatorLink'
-import { compactNumber, currency, percent } from '../utils/formatters'
+
+type Signal = {
+  code: string
+  label: string
+  value: string | null
+  valueClass?: string
+  provenance?: MetricProvenance
+  note?: string
+}
+
+const toneClass: Record<Insight['tone'], string> = {
+  positive: 'border-ps-pos text-ps-pos',
+  caution: 'border-ps-neg text-ps-neg',
+  neutral: 'border-ps-line-strong text-ps-ink-2',
+}
 
 export const MarketDetailsPage = () => {
   const { id } = useParams()
@@ -24,373 +39,315 @@ export const MarketDetailsPage = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  useDocumentTitle(market ? `${market.city}, ${market.state} market dashboard` : 'Market dashboard')
 
   useEffect(() => {
     let cancelled = false
 
-    const loadMarket = async () => {
-      if (!id) {
-        setLoading(false)
-        setError('No market id was provided.')
-        return
-      }
+    if (!id) return
 
-      setLoading(true)
-      setError(null)
-
-      try {
-        const [marketResponse, insightResponse, forecastResponse] = await Promise.all([
-          marketsApi.getMarket(id),
-          marketsApi.getInsights(id),
-          marketsApi.getForecast(id, 3),
-        ])
-
-        if (!cancelled) {
-          setMarket(marketResponse.market)
-          setInsights(insightResponse.insights)
-          setForecast(forecastResponse)
-        }
-      } catch (requestError) {
-        if (!cancelled) {
-          setMarket(null)
-          setInsights([])
-          setForecast(null)
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : 'Unable to load this market.',
-          )
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      }
-    }
-
-    void loadMarket()
+    Promise.all([marketsApi.getMarket(id), marketsApi.getInsights(id), marketsApi.getForecast(id, 3)])
+      .then(([marketResponse, insightResponse, forecastResponse]) => {
+        if (cancelled) return
+        setMarket(marketResponse.market)
+        setInsights(insightResponse.insights)
+        setForecast(forecastResponse)
+        setError(null)
+      })
+      .catch((requestError: unknown) => {
+        if (cancelled) return
+        setMarket(null)
+        setError(requestError instanceof Error ? requestError.message : 'Unable to load this market.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
 
     return () => {
       cancelled = true
     }
   }, [id, reloadKey])
 
-  if (loading) {
-    return <LoadingState label="Loading market dashboard..." />
-  }
+  if (loading) return <LoadingState label="Loading market dashboard" rows={8} />
 
-  if (error) {
+  if (error || !market) {
     return (
-      <ErrorState
-        message={error}
-        onRetry={() => setReloadKey((currentKey) => currentKey + 1)}
-      />
-    )
-  }
-
-  if (!market) {
-    return (
-      <section className="rounded-[8px] border border-dashed border-white/20 bg-black p-10 text-center">
-        <h1 className="font-heading text-2xl text-white">Market not found</h1>
-        <p className="mt-2 text-sm text-zinc-500">
-          Try a different market from the explore page.
-        </p>
-        <Link
-          to="/explore"
-          className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to explore
+      <div className="flex flex-col gap-6">
+        <ErrorState
+          title={error?.includes('not found') ? 'Market not found' : 'Data request failed'}
+          message={error ?? 'This market could not be loaded.'}
+          onRetry={() => setReloadKey((key) => key + 1)}
+        />
+        <Link to="/explore" className="ps-focus w-fit font-medium underline underline-offset-4">
+          ← Back to Explore
         </Link>
-      </section>
+      </div>
     )
   }
 
+  const name = `${market.city}, ${market.state}`
+  const { metrics, provenance } = market
   const saved = isSaved(market.id)
   const hasRentBurden = market.dataCoverage?.rentBurden !== false
   const hasVacancy = market.dataCoverage?.vacancyRate !== false
-  // At least two yearly points are needed to draw a trend.
-  const hasPressureHistory =
-    (market.yearly?.filter((entry) => entry.rentBurden !== null).length ?? 0) >= 2
+  const hasTax = Boolean(market.dataCoverage?.propertyTax && market.propertyTaxRate)
+  const speed = market.marketSpeed && market.dataCoverage?.marketSpeed ? market.marketSpeed : null
+  const hasPressureHistory = (market.yearly?.filter((entry) => entry.rentBurden !== null).length ?? 0) >= 2
+  const marketAccuracy = forecast?.accuracy?.market
+
+  const underwriteHref = calculatorLink(
+    {
+      purchasePrice: metrics.typicalHomeValue,
+      expectedRentMonthly: metrics.typicalRent,
+      // Leave the rate out so the calculator uses today's average.
+      ...(hasTax ? { propertyTaxAnnual: (metrics.typicalHomeValue * (market.propertyTaxRate ?? 0)) / 100 } : {}),
+      ...(hasVacancy ? { vacancyPercent: metrics.vacancyRate } : {}),
+    },
+    name,
+  )
+
+  const signals: Signal[] = [
+    { code: 'M-01', label: 'Home value', value: fmtUSD(metrics.typicalHomeValue), provenance: provenance?.typicalHomeValue },
+    { code: 'M-02', label: 'Home growth', value: fmtChange(metrics.homeGrowthYoY), valueClass: changeColor(metrics.homeGrowthYoY), provenance: provenance?.homeGrowthYoY },
+    { code: 'M-03', label: 'Days to pending', value: speed ? `${Math.round(speed.daysToPending)} days` : null, provenance: provenance?.daysToPending, note: speed ? `${speed.metro} metro` : undefined },
+    { code: 'M-04', label: 'Price cuts', value: speed ? fmtPct(speed.priceCutShare) : null, provenance: provenance?.priceCutShare, note: speed ? 'Share of listings' : undefined },
+    { code: 'M-05', label: 'Typical rent', value: `${fmtUSD(metrics.typicalRent)}/mo`, provenance: provenance?.typicalRent },
+    { code: 'M-06', label: 'Rent growth', value: fmtChange(metrics.rentGrowthYoY), valueClass: changeColor(metrics.rentGrowthYoY), provenance: provenance?.rentGrowthYoY },
+    { code: 'M-07', label: 'Rent burden', value: hasRentBurden ? fmtPct(metrics.rentBurden) : null, provenance: provenance?.rentBurden, note: hasRentBurden ? 'Of renter income; over 30% is burdened' : undefined },
+    { code: 'M-08', label: 'Rental vacancy', value: hasVacancy ? fmtPct(metrics.vacancyRate) : null, provenance: provenance?.vacancyRate },
+    { code: 'M-09', label: 'Rent-to-price', value: fmtPct(metrics.rentToPriceRatio), provenance: provenance?.rentToPriceRatio, note: 'Annual rent ÷ home value' },
+    { code: 'M-10', label: 'Property tax', value: hasTax ? fmtPct(market.propertyTaxRate ?? 0, 2) : null, provenance: provenance?.propertyTaxRate, note: hasTax ? 'Of home value per year' : undefined },
+    { code: 'M-11', label: 'Population', value: market.population.toLocaleString('en-US'), provenance: provenance?.population },
+    {
+      code: 'M-12',
+      label: '3-month forecast miss',
+      value: marketAccuracy?.homeValueMape3m != null ? fmtPct(marketAccuracy.homeValueMape3m) : null,
+      note: marketAccuracy?.homeValueMape3m != null ? 'Average home-value error, backtested' : undefined,
+    },
+  ]
 
   return (
-    <div className="space-y-7">
-      <motion.section
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.42 }}
-        className="border border-white/10 bg-black p-4 sm:p-5 md:p-7"
-      >
-        <div className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:flex-wrap sm:items-center">
-          <div>
-            <p className="text-xs uppercase text-zinc-500">
-              Market Dashboard
-            </p>
-            <h1 className="mt-2 font-heading text-3xl font-semibold text-white md:text-4xl">
-              {market.city}, {market.state}
-            </h1>
-            <p className="mt-2 text-sm text-zinc-500">
-              {market.metro} / {market.county}
-            </p>
-          </div>
+    <div className="flex flex-col gap-7">
+      <nav aria-label="Breadcrumb" className="ps-mono flex gap-2 text-xs uppercase tracking-[0.08em] text-ps-muted">
+        <Link to="/explore" className="ps-focus hover:text-ps-ink hover:underline">
+          Explore
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page" className="text-ps-ink">
+          {name}
+        </span>
+      </nav>
 
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-5 border-b border-ps-ink pb-7">
+        <div className="flex min-w-0 flex-col gap-2.5">
+          <span className="ps-eyebrow">Market dashboard · {market.county}</span>
+          <h1 className="text-[44px] font-semibold leading-[0.95] tracking-[-0.045em] sm:text-[56px] lg:text-[72px]">{name}</h1>
+          <p className="text-[17px] text-ps-ink-2">{market.metro} metro</p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
             onClick={() => toggleSavedMarket(market.id)}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-[6px] border border-white/15 bg-white/5 px-4 text-sm font-semibold text-zinc-100 transition hover:border-white/30 hover:bg-white hover:text-black"
+            aria-pressed={saved}
+            className="ps-focus flex h-11 items-center gap-2 border border-ps-ink px-4 text-sm font-medium ps-sweep"
           >
-            {saved ? (
-              <BookmarkCheck className="h-4 w-4" />
-            ) : (
-              <Bookmark className="h-4 w-4" />
-            )}
-            {saved ? 'Saved to watchlist' : 'Save market'}
+            <Bookmark size={16} aria-hidden="true" fill={saved ? '#FF5A1F' : 'none'} />
+            {saved ? 'Saved' : 'Save market'}
           </button>
+          <ButtonLink to={`/compare?markets=${market.id}`}>Add to compare</ButtonLink>
+          <ButtonLink to={underwriteHref} variant="primary">
+            Underwrite a home here <ArrowRight size={16} aria-hidden="true" />
+          </ButtonLink>
         </div>
+      </div>
 
-        <p className="mt-4 max-w-4xl text-sm leading-relaxed text-zinc-400 md:text-base">
-          {market.overview}
-        </p>
-
-        <div className="mt-5 flex flex-wrap gap-2">
-          {insights.map((insight) => (
-            <InsightBadge key={insight.label} insight={insight} />
-          ))}
-        </div>
-
+      {/* Overview */}
+      <div className="flex flex-col gap-4">
+        <p className="max-w-[860px] text-[17px] leading-relaxed text-ps-ink-2">{market.overview}</p>
+        {insights.length ? (
+          <ul className="flex flex-wrap gap-2" aria-label="Signals">
+            {insights.map((insight) => (
+              <li key={insight.label} className={`ps-mono border bg-ps-field px-2.5 py-1 text-xs ${toneClass[insight.tone]}`}>
+                {insight.label}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {market.dataWarnings?.length ? (
-          <div className="mt-5 space-y-1.5 border-l-2 border-amber-500/60 pl-3">
-            <p className="text-xs font-semibold uppercase tracking-widest text-amber-300/80">
-              Data note
-            </p>
+          <div className="border border-ps-ink bg-ps-field px-5 py-4">
+            <p className="ps-eyebrow mb-1.5">Data note</p>
             {market.dataWarnings.map((warning) => (
-              <p key={warning} className="text-sm leading-relaxed text-zinc-400">
+              <p key={warning} className="text-[15px] leading-relaxed text-ps-ink-2">
                 {warning}
               </p>
             ))}
           </div>
         ) : null}
-      </motion.section>
+      </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <MetricCard
-          label="Typical Home Value"
-          value={currency(market.metrics.typicalHomeValue)}
-          animatedValue={market.metrics.typicalHomeValue}
-          formatAnimatedValue={currency}
-          trend={`YoY ${percent(market.metrics.homeGrowthYoY)}`}
-          provenance={market.provenance?.typicalHomeValue}
+      {/* KPI strip */}
+      <div className="grid grid-cols-2 border border-ps-ink bg-ps-surface lg:grid-cols-4">
+        <Kpi label="Typical home value" value={fmtUSD(metrics.typicalHomeValue)} className="border-b border-r border-ps-ink lg:border-b-0" />
+        <Kpi
+          label="Typical rent"
+          value={fmtUSD(metrics.typicalRent)}
+          suffix=" /mo"
+          className="border-b border-ps-ink lg:border-b-0 lg:border-r"
         />
-        <MetricCard
-          label="Typical Monthly Rent"
-          value={currency(market.metrics.typicalRent)}
-          animatedValue={market.metrics.typicalRent}
-          formatAnimatedValue={currency}
-          trend={`YoY ${percent(market.metrics.rentGrowthYoY)}`}
-          provenance={market.provenance?.typicalRent}
+        <Kpi
+          label="Home value growth · YoY"
+          value={fmtChange(metrics.homeGrowthYoY)}
+          valueClass={changeColor(metrics.homeGrowthYoY)}
+          className="border-r border-ps-ink"
         />
-        <MetricCard
-          label="Rent-to-Price Ratio"
-          value={percent(market.metrics.rentToPriceRatio)}
-          animatedValue={market.metrics.rentToPriceRatio}
-          formatAnimatedValue={percent}
-          trend="Higher generally supports cash flow"
-          provenance={market.provenance?.rentToPriceRatio}
-        />
-        <MetricCard
-          label="Rent Burden"
-          value={hasRentBurden ? percent(market.metrics.rentBurden) : 'Not available'}
-          animatedValue={hasRentBurden ? market.metrics.rentBurden : undefined}
-          formatAnimatedValue={hasRentBurden ? percent : undefined}
-          trend={hasRentBurden ? 'Of renter income goes to rent; over 30% is burdened' : 'Pending Census ACS data'}
-          provenance={hasRentBurden ? market.provenance?.rentBurden : undefined}
-        />
-        <MetricCard
-          label="Rental Vacancy Rate"
-          value={hasVacancy ? percent(market.metrics.vacancyRate) : 'Not available'}
-          animatedValue={hasVacancy ? market.metrics.vacancyRate : undefined}
-          formatAnimatedValue={hasVacancy ? percent : undefined}
-          trend={hasVacancy ? 'Lower can indicate stronger rental demand' : 'Pending Census ACS data'}
-          provenance={hasVacancy ? market.provenance?.vacancyRate : undefined}
-        />
-        <MetricCard
-          label="Population"
-          value={compactNumber(market.population)}
-          animatedValue={market.population}
-          formatAnimatedValue={compactNumber}
-          trend="City population estimate"
-          provenance={market.provenance?.population}
-        />
-      </section>
-
-      {market.marketSpeed && market.dataCoverage?.marketSpeed ? (
-        <section className="space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-            Market speed · {market.marketSpeed.metro} metro
-          </p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <MetricCard
-              label="Days to Pending"
-              value={`${Math.round(market.marketSpeed.daysToPending)} days`}
-              trend="Median time from listing to accepted offer"
-              provenance={market.provenance?.daysToPending}
-            />
-            <MetricCard
-              label="Listings With Price Cuts"
-              value={percent(market.marketSpeed.priceCutShare)}
-              trend="Higher means sellers are giving ground"
-              provenance={market.provenance?.priceCutShare}
-            />
-            <MetricCard
-              label="Sale-to-List Ratio"
-              value={percent(market.marketSpeed.saleToListRatio)}
-              trend="Above 100% means homes sell over asking"
-              provenance={market.provenance?.saleToListRatio}
-            />
+        <div className="bg-ps-ink px-5 py-5 text-white md:px-6">
+          <div className="ps-mono text-[11px] uppercase tracking-[0.1em] text-[#B5B3AD]">Rent-to-price</div>
+          <div className="ps-mono mt-2 text-[28px] tracking-[-0.03em] text-ps-accent md:text-[36px]">{fmtPct(metrics.rentToPriceRatio)}</div>
+          <div className="mt-2.5 [&>div]:bg-ps-dark-line">
+            <Gauge value={metrics.rentToPriceRatio} label="Rent-to-price on a 0 to 10 percent scale" />
           </div>
-        </section>
-      ) : null}
+        </div>
+      </div>
 
-      <section className="grid gap-4 xl:grid-cols-2">
-        <MarketHistoryChart marketId={market.id} />
-        {hasPressureHistory && market.yearly ? (
-          <YearlyPressureChart data={market.yearly} />
-        ) : hasRentBurden && hasVacancy ? (
-          <article className="flex min-h-72 items-center justify-center border border-white/10 bg-black p-6 text-center">
-            <div className="max-w-sm">
-              <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-                Market Pressure
-              </p>
-              <p className="mt-3 font-heading text-lg font-semibold text-white">
-                Current snapshot only
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-                Rental vacancy {percent(market.metrics.vacancyRate)} / Rent burden{' '}
-                {percent(market.metrics.rentBurden)}. The Census does not
-                publish yearly figures for this city, so no trend is charted.
-              </p>
+      <MarketHistoryChart marketId={market.id} />
+
+      {/* All 12 signals */}
+      <section className="flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 className="text-[28px] font-semibold tracking-[-0.02em]">All 12 signals</h2>
+          <Link to="/methodology" className="ps-focus text-sm font-medium underline underline-offset-4">
+            How these are calculated
+          </Link>
+        </div>
+        <div className="grid grid-cols-1 border border-ps-ink bg-ps-surface sm:grid-cols-2 lg:grid-cols-4">
+          {signals.map((signal, index) => (
+            <div
+              key={signal.code}
+              className={[
+                'flex flex-col gap-1 border-ps-line px-5 py-[18px]',
+                // Hairlines between cells; the grid stays full at every width.
+                index < signals.length - 1 ? 'border-b' : '',
+                index % 2 === 0 ? 'sm:border-r' : '',
+                index >= signals.length - 2 ? 'sm:border-b-0' : '',
+                index % 4 !== 3 ? 'lg:border-r' : 'lg:border-r-0',
+                index >= signals.length - 4 ? 'lg:border-b-0' : 'lg:border-b',
+              ].join(' ')}
+            >
+              <div className="ps-mono text-[11px] uppercase tracking-[0.08em] text-ps-muted">
+                {signal.code} · {signal.label}
+              </div>
+              <div className={`ps-mono text-[22px] ${signal.value == null ? 'text-ps-muted' : signal.valueClass ?? ''}`}>
+                {signal.value ?? 'No data'}
+              </div>
+              {signal.note ? <div className="text-xs text-ps-ink-2">{signal.note}</div> : null}
+              <div className="text-[11px] text-ps-muted">
+                {signal.value == null ? 'Not published for this city' : sourceLine(signal.provenance) ?? (signal.code === 'M-12' ? 'PropSight backtest' : '')}
+              </div>
             </div>
-          </article>
-        ) : (
-          <article className="flex min-h-72 items-center justify-center border border-white/10 bg-black p-6 text-center">
-            <div className="max-w-sm">
-              <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-                Market Pressure
-              </p>
-              <p className="mt-3 font-heading text-lg font-semibold text-white">
-                Census enrichment pending
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-                Rental vacancy and rent burden are withheld until Census ACS data is loaded.
-              </p>
-            </div>
-          </article>
-        )}
+          ))}
+        </div>
       </section>
 
-      {forecast ? (
-        <section className="grid gap-4 xl:grid-cols-[1.4fr_0.8fr]">
-          <ForecastProjectionChart
-            actual={market.trend}
-            projection={forecast.projection}
-            method={forecast.method}
-          />
-
-          <article className="border border-white/10 bg-black p-4 sm:p-5">
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-              Projection Readout
-            </p>
-            <p className="mt-1 font-heading text-base font-semibold text-white">
-              Next 3 months
-            </p>
-
-            <div className="mt-5 divide-y divide-white/10 border border-white/10">
-              {forecast.projection.map((point) => (
-                <div
-                  key={point.month}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 p-3 text-sm sm:gap-4 sm:p-4"
-                >
-                  <div>
-                    <p className="font-semibold text-white">{point.month}</p>
-                    <p className="mt-1 text-zinc-500">
-                      Rent {currency(point.rent)}
-
-                    </p>
-                  </div>
-                    <p className="whitespace-nowrap font-mono text-xs text-amber-300 sm:text-sm">
-                    {currency(point.homeValue)}
-                  </p>
+      {/* Forecast + pressure */}
+      <div className="grid gap-6 xl:grid-cols-2">
+        {forecast ? (
+          <section className="flex min-w-0 flex-col border border-ps-ink bg-ps-surface">
+            <ChartHeader eyebrow="Forecast" title="Next 3 months" />
+            <ForecastProjectionChart actual={market.trend} projection={forecast.projection} />
+            <dl className="grid grid-cols-3 border-t border-ps-line">
+              {forecast.projection.map((point, index) => (
+                <div key={point.month} className={`px-5 py-3.5 ${index > 0 ? 'border-l border-ps-line' : ''}`}>
+                  <dt className="ps-mono text-[11px] uppercase tracking-[0.08em] text-ps-muted">{point.month}</dt>
+                  <dd className="ps-mono mt-1 text-[15px]">{fmtUSD(point.homeValue)}</dd>
+                  <dd className="ps-mono text-[13px] text-ps-ink-2">{fmtUSD(point.rent)}/mo</dd>
                 </div>
               ))}
-            </div>
+            </dl>
+            <p className="border-t border-ps-line px-5 py-4 text-[13px] leading-relaxed text-ps-muted">
+              {marketAccuracy?.homeValueMape3m != null && marketAccuracy.rentMape3m != null ? (
+                <>
+                  <span className="font-semibold text-ps-ink">Track record:</span> replayed on {market.city}’s history since{' '}
+                  {forecast.accuracy?.backtestPeriod?.start.slice(0, 4)}, 3-month forecasts missed by{' '}
+                  {fmtPct(marketAccuracy.homeValueMape3m)} on home value and {fmtPct(marketAccuracy.rentMape3m)} on rent on average
+                  {forecast.accuracy?.overall?.homeValue != null && forecast.accuracy.overall.rent != null
+                    ? ` (all markets: ${fmtPct(forecast.accuracy.overall.homeValue)} and ${fmtPct(forecast.accuracy.overall.rent)})`
+                    : ''}
+                  .{' '}
+                </>
+              ) : null}
+              A trend baseline ({forecast.method}), not investment advice.{' '}
+              <Link to="/methodology" className="ps-focus underline underline-offset-2">
+                How this is measured
+              </Link>
+            </p>
+          </section>
+        ) : null}
 
-            {forecast.generatedFrom ? (
-              <p className="mt-4 text-xs leading-relaxed text-zinc-600">
-                Generated from recent movement between{' '}
-                {forecast.generatedFrom.startMonth} and{' '}
-                {forecast.generatedFrom.endMonth}. This is a directional
-                baseline, not investment advice.
-              </p>
-            ) : null}
+        {hasPressureHistory && market.yearly ? (
+          <YearlyPressureChart data={market.yearly} />
+        ) : (
+          <section className="flex min-w-0 flex-col border border-ps-ink bg-ps-surface">
+            <ChartHeader eyebrow="Market pressure" title={hasRentBurden && hasVacancy ? 'Current snapshot only' : 'Census data pending'} />
+            <p className="px-5 py-6 leading-relaxed text-ps-ink-2">
+              {hasRentBurden && hasVacancy
+                ? `Rental vacancy ${fmtPct(metrics.vacancyRate)} and rent burden ${fmtPct(metrics.rentBurden)}. The Census does not publish yearly figures for this city, so no trend is charted.`
+                : 'Rental vacancy and rent burden are withheld until Census ACS data is loaded for this city.'}
+            </p>
+          </section>
+        )}
+      </div>
 
-            {forecast.accuracy?.market.rentMape3m != null &&
-            forecast.accuracy.market.homeValueMape3m != null ? (
-              <p className="mt-3 text-xs leading-relaxed text-zinc-500">
-                <span className="font-semibold text-zinc-300">Track record: </span>
-                replayed on {market.city}'s history since{' '}
-                {forecast.accuracy.backtestPeriod?.start.slice(0, 4)}, 3-month
-                forecasts missed by {percent(forecast.accuracy.market.homeValueMape3m)}{' '}
-                on home value and {percent(forecast.accuracy.market.rentMape3m)} on
-                rent on average
-                {forecast.accuracy.overall?.homeValue != null &&
-                forecast.accuracy.overall.rent != null
-                  ? ` (all markets: ${percent(forecast.accuracy.overall.homeValue)} and ${percent(forecast.accuracy.overall.rent)})`
-                  : ''}
-                .{' '}
-                <Link to="/methodology" className="underline underline-offset-2 hover:text-zinc-300">
-                  How this is measured
-                </Link>
-              </p>
-            ) : null}
-          </article>
-        </section>
-      ) : null}
-
-      <section className="border border-white/10 bg-black p-4 sm:p-5">
-        <SectionHeading
-          eyebrow="Next"
-          title="Continue analysis"
-          description="Compare this market against other metros or run a property-level scenario in the calculator."
-        />
-        <div className="mt-4 grid gap-3 text-sm sm:flex sm:flex-wrap">
+      {/* Next steps */}
+      <section className="flex flex-wrap gap-6">
+        <div className="flex flex-[1_1_400px] flex-col gap-3.5 bg-ps-ink p-7 text-ps-dark-text">
+          <span className="ps-mono text-xs tracking-[0.12em] text-[#B5B3AD]">UNDERWRITE</span>
+          <span className="text-2xl font-semibold tracking-[-0.02em] text-white">Run the numbers on a typical {market.city} home.</span>
+          <span className="text-[15px] text-[#B5B3AD]">
+            Opens the calculator pre-filled with {fmtUSD(metrics.typicalHomeValue)} and {fmtUSD(metrics.typicalRent)}/mo rent
+            {hasTax ? ', the city’s property tax rate' : ''}
+            {hasVacancy ? ' and rental vacancy' : ''}.
+          </span>
+          <Link to={underwriteHref} className="ps-focus flex h-12 w-fit items-center bg-ps-accent px-5 font-semibold text-ps-ink hover:brightness-95 ps-press">
+            Open calculator →
+          </Link>
+        </div>
+        <div className="flex flex-[1_1_400px] flex-col gap-3.5 border border-ps-ink bg-ps-surface p-7">
+          <span className="ps-mono text-xs tracking-[0.12em] text-ps-muted">COMPARE</span>
+          <span className="text-2xl font-semibold tracking-[-0.02em]">See how {market.city} stacks up.</span>
+          <span className="text-[15px] text-ps-ink-2">Line it up against up to three other markets.</span>
           <Link
-            to="/compare"
-            className="inline-flex min-h-11 items-center justify-center rounded-[6px] border border-white/20 bg-white px-4 py-2 font-semibold text-black"
+            to={`/compare?markets=${market.id}`}
+            className="ps-focus flex h-12 w-fit items-center border border-ps-ink px-5 font-medium ps-sweep"
           >
             Compare markets
           </Link>
-          <Link
-            to={calculatorLink(
-              {
-                purchasePrice: market.metrics.typicalHomeValue,
-                expectedRentMonthly: market.metrics.typicalRent,
-                // Leave the rate out so the calculator uses today's average.
-                ...(market.dataCoverage?.propertyTax && market.propertyTaxRate
-                  ? {
-                      propertyTaxAnnual:
-                        (market.metrics.typicalHomeValue * market.propertyTaxRate) / 100,
-                    }
-                  : {}),
-                ...(hasVacancy ? { vacancyPercent: market.metrics.vacancyRate } : {}),
-              },
-              `${market.city}, ${market.state}`,
-            )}
-            className="inline-flex min-h-11 items-center justify-center rounded-[6px] border border-white/20 bg-white/5 px-4 py-2 font-semibold text-zinc-100"
-          >
-            Model in calculator
-          </Link>
         </div>
       </section>
+    </div>
+  )
+}
+
+function Kpi({
+  label,
+  value,
+  suffix,
+  valueClass = '',
+  className = '',
+}: {
+  label: string
+  value: string
+  suffix?: string
+  valueClass?: string
+  className?: string
+}) {
+  return (
+    <div className={`px-5 py-5 md:px-6 ${className}`}>
+      <div className="ps-mono text-[11px] uppercase tracking-[0.1em] text-ps-muted">{label}</div>
+      <div className={`ps-mono mt-2 text-[28px] tracking-[-0.03em] md:text-[36px] ${valueClass}`}>
+        {value}
+        {suffix ? <span className="text-base text-ps-muted">{suffix}</span> : null}
+      </div>
     </div>
   )
 }

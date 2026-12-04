@@ -2213,6 +2213,8 @@ def search_text(value: str) -> str:
     text = re.sub(r"\bst\.?\s+", "saint ", text)
     text = re.sub(r"\bste\.?\s+", "sainte ", text)
     text = re.sub(r"[.'\u2019]", "", text)
+    # "Austin, TX" matches "Austin TX": commas are just separators.
+    text = text.replace(",", " ")
     return re.sub(r"\s+", " ", text).strip()
 
 

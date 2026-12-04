@@ -1,304 +1,373 @@
-import { animate, stagger } from 'animejs'
-import { useEffect, useState } from 'react'
-import { useRef } from 'react'
-import { ComparisonBarChart } from '../components/charts/ComparisonBarChart'
+import { Search, X } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
-import { SectionHeading } from '../components/shared/SectionHeading'
-import { useAnimationSettings } from '../context/animation'
+import { Button, Panel, PageHeader } from '../components/ui/primitives'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { MAX_COMPARE, parseCompareIds } from '../lib/compare'
+import { changeColor, fmtChange, fmtPct, fmtUSD } from '../lib/format'
 import { marketsApi } from '../services/marketsApi'
 import type { MarketData } from '../types/market'
-import { currency, percent } from '../utils/formatters'
 
-const MAX_SELECTION = 4
-// With hundreds of markets, show the largest few until the user types.
-const DEFAULT_CHOICES = 16
+const DEFAULT_IDS = ['phoenix-az', 'dallas-tx']
+const SUGGESTIONS_SHOWN = 7
+const ROWS_COLLAPSED = 4
 
-const matchesFilter = (market: MarketData, filter: string) => {
-  const text = filter.trim().toLowerCase().replace(/\bst\.?\s+/g, 'saint ')
-  return `${market.city} ${market.state}`.toLowerCase().includes(text)
+/** One comparison row. `better` says which direction leads; none for neutral figures. */
+type Row = {
+  label: string
+  read: (market: MarketData) => number | null
+  format: (value: number) => string
+  better?: 'high' | 'low'
+  signed?: boolean
+}
+
+const has = (market: MarketData, key: 'vacancyRate' | 'rentBurden' | 'marketSpeed' | 'propertyTax') =>
+  market.dataCoverage?.[key] !== false
+
+const ROWS: Row[] = [
+  { label: 'Typical home value', read: (m) => m.metrics.typicalHomeValue, format: fmtUSD },
+  { label: 'Typical rent', read: (m) => m.metrics.typicalRent, format: (v) => `${fmtUSD(v)}/mo` },
+  { label: 'Home value growth (YoY)', read: (m) => m.metrics.homeGrowthYoY, format: fmtChange, better: 'high', signed: true },
+  { label: 'Rent-to-price ratio', read: (m) => m.metrics.rentToPriceRatio, format: fmtPct, better: 'high' },
+  { label: 'Rent growth (YoY)', read: (m) => m.metrics.rentGrowthYoY, format: fmtChange, better: 'high', signed: true },
+  { label: 'Rent burden', read: (m) => (has(m, 'rentBurden') ? m.metrics.rentBurden : null), format: fmtPct, better: 'low' },
+  { label: 'Rental vacancy', read: (m) => (has(m, 'vacancyRate') ? m.metrics.vacancyRate : null), format: fmtPct, better: 'low' },
+  { label: 'Property tax rate', read: (m) => (has(m, 'propertyTax') ? m.propertyTaxRate ?? null : null), format: (v) => fmtPct(v, 2), better: 'low' },
+  { label: 'Population', read: (m) => m.population, format: (v) => Math.round(v).toLocaleString('en-US') },
+  { label: 'Days to pending (metro)', read: (m) => (has(m, 'marketSpeed') ? m.marketSpeed?.daysToPending ?? null : null), format: (v) => `${Math.round(v)} days` },
+  { label: 'Listings with a price cut (metro)', read: (m) => (has(m, 'marketSpeed') ? m.marketSpeed?.priceCutShare ?? null : null), format: fmtPct },
+  { label: 'Sale-to-list ratio (metro)', read: (m) => (has(m, 'marketSpeed') ? m.marketSpeed?.saleToListRatio ?? null : null), format: fmtPct },
+]
+
+const leaderIndex = (row: Row, markets: MarketData[]) => {
+  if (!row.better || markets.length < 2) return -1
+  const values = markets.map(row.read)
+  let best = -1
+  values.forEach((value, index) => {
+    if (value == null) return
+    const current = best === -1 ? null : values[best]
+    if (current == null || (row.better === 'high' ? value > current : value < current)) best = index
+  })
+  // No leader when tied.
+  return values.filter((value) => value === values[best]).length > 1 ? -1 : best
+}
+
+const toCsv = (markets: MarketData[]) => {
+  const escape = (text: string) => (/[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text)
+  const header = ['Metric', ...markets.map((m) => `${m.city}, ${m.state}`)]
+  const lines = ROWS.map((row) => [row.label, ...markets.map((m) => {
+    const value = row.read(m)
+    return value == null ? '' : String(Math.round(value * 100) / 100)
+  })])
+  return [header, ...lines].map((line) => line.map(escape).join(',')).join('\n')
 }
 
 export const CompareMarketsPage = () => {
-  const [selectedMarketIds, setSelectedMarketIds] = useState<string[]>([
-    'phoenix-az',
-    'dallas-tx',
-  ])
-  const [availableMarkets, setAvailableMarkets] = useState<MarketData[]>([])
-  const [filter, setFilter] = useState('')
-  const [selectedMarkets, setSelectedMarkets] = useState<MarketData[]>([])
-  const [loadingMarkets, setLoadingMarkets] = useState(true)
-  const [loadingComparison, setLoadingComparison] = useState(true)
+  useDocumentTitle('Compare markets')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linked = parseCompareIds(searchParams.get('markets'))
+  const selectedIds = linked.length ? linked : DEFAULT_IDS
+  const [allMarkets, setAllMarkets] = useState<MarketData[]>([])
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const tableBodyRef = useRef<HTMLTableSectionElement | null>(null)
-  const motion = useAnimationSettings()
+  const [find, setFind] = useState('')
+  const [showAllRows, setShowAllRows] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     let cancelled = false
 
-    const loadAvailableMarkets = async () => {
-      setLoadingMarkets(true)
-      setError(null)
-
-      try {
-        const { markets } = await marketsApi.listMarkets()
-
-        if (!cancelled) {
-          setAvailableMarkets(markets)
-        }
-      } catch (requestError) {
-        if (!cancelled) {
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : 'Unable to load markets.',
-          )
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingMarkets(false)
-        }
-      }
-    }
-
-    void loadAvailableMarkets()
+    marketsApi
+      .listMarkets()
+      .then(({ markets }) => {
+        if (cancelled) return
+        setAllMarkets(markets)
+        setError(null)
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) setError(requestError instanceof Error ? requestError.message : 'Unable to load markets.')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
 
     return () => {
       cancelled = true
     }
   }, [reloadKey])
 
-  useEffect(() => {
-    let cancelled = false
+  const byId = useMemo(() => new Map(allMarkets.map((market) => [market.id, market])), [allMarkets])
+  const selected = selectedIds.map((id) => byId.get(id)).filter((market): market is MarketData => Boolean(market))
+  const full = selected.length >= MAX_COMPARE
 
-    const loadComparison = async () => {
-      if (selectedMarketIds.length < 2) {
-        setSelectedMarkets([])
-        setLoadingComparison(false)
-        setError(null)
-        return
-      }
+  // A plain filter over a few hundred markets; cheap enough to run each render.
+  const findText = find.trim().toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ')
+  const suggestions = allMarkets
+    .filter((market) => !selectedIds.includes(market.id))
+    .filter((market) => !findText || `${market.city} ${market.state}`.toLowerCase().includes(findText))
+    .slice(0, SUGGESTIONS_SHOWN)
 
-      setLoadingComparison(true)
-      setError(null)
+  const setSelection = (ids: string[]) => setSearchParams({ markets: ids.join(',') }, { replace: true })
+  const add = (id: string) => {
+    if (!full) setSelection([...selectedIds, id])
+    setFind('')
+  }
+  const remove = (id: string) => setSelection(selectedIds.filter((item) => item !== id))
 
-      try {
-        const { markets } = await marketsApi.compareMarkets({
-          marketIds: selectedMarketIds,
-        })
-
-        if (!cancelled) {
-          setSelectedMarkets(markets)
-        }
-      } catch (requestError) {
-        if (!cancelled) {
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : 'Unable to compare markets.',
-          )
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingComparison(false)
-        }
-      }
-    }
-
-    void loadComparison()
-
-    return () => {
-      cancelled = true
-    }
-  }, [selectedMarketIds, reloadKey])
-
-  useEffect(() => {
-    const runRowAnimation = () => {
-      if (!tableBodyRef.current || motion.reducedMotion) {
-        return
-      }
-
-      const rows = tableBodyRef.current.querySelectorAll('tr')
-
-      const animation = animate(rows, {
-        opacity: [0, 1],
-        translateY: [8, 0],
-        duration: motion.durations.reveal,
-        delay: stagger(motion.stagger.tight),
-        ease: motion.easings.standard,
-      })
-
-      return () => {
-        animation.revert()
-      }
-    }
-
-    return runRowAnimation()
-  }, [motion, selectedMarkets])
-
-  const toggleSelected = (marketId: string) => {
-    setSelectedMarketIds((currentState) => {
-      if (currentState.includes(marketId)) {
-        return currentState.filter((id) => id !== marketId)
-      }
-
-      if (currentState.length >= MAX_SELECTION) {
-        return currentState
-      }
-
-      return [...currentState, marketId]
-    })
+  const copyLink = async () => {
+    const url = `${window.location.origin}/compare?markets=${selectedIds.join(',')}`
+    await navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
   }
 
+  const exportCsv = () => {
+    const blob = new Blob([toCsv(selected)], { type: 'text/csv' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `propsight-compare-${selected.map((market) => market.id).join('-')}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
+
+  const rows = showAllRows ? ROWS : ROWS.slice(0, ROWS_COLLAPSED)
+
   return (
-    <div className="min-w-0 space-y-7">
-      <SectionHeading
-        eyebrow="Market Comparison"
-        title="Compare up to four markets"
-        description="Line up yield, growth, rent burden, and rental vacancy metrics to spot stronger rental and investment setups."
+    <div className="flex flex-col gap-7">
+      <PageHeader
+        eyebrow="Market comparison"
+        title="Compare up to four markets."
+        lede="Line up yield, growth, rent burden and vacancy to spot stronger rental and investment setups."
+        aside={
+          <div className="flex gap-2.5">
+            <Button onClick={() => void copyLink()} disabled={selected.length === 0}>
+              {copied ? 'Link copied' : 'Copy link'}
+            </Button>
+            <Button variant="dark" onClick={exportCsv} disabled={selected.length === 0}>
+              Export CSV
+            </Button>
+          </div>
+        }
       />
 
-      <section className="border border-white/10 bg-black p-4 sm:p-5">
-        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-zinc-500">
-            Select between 2 and 4 markets
-          </p>
-          <input
-            type="search"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder={`Find a city (${availableMarkets.length} markets)`}
-            aria-label="Filter markets"
-            className="h-10 w-full rounded-[6px] border border-white/15 bg-black px-3 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none sm:w-72"
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {[
-            // Selected markets always stay visible so they can be removed.
-            ...availableMarkets.filter((market) => selectedMarketIds.includes(market.id)),
-            ...availableMarkets
-              .filter(
-                (market) =>
-                  !selectedMarketIds.includes(market.id) &&
-                  (filter ? matchesFilter(market, filter) : true),
-              )
-              .slice(0, filter ? 40 : DEFAULT_CHOICES),
-          ].map((market) => {
-            const selected = selectedMarketIds.includes(market.id)
-            const disabled = !selected && selectedMarketIds.length >= MAX_SELECTION
+      {error ? <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} /> : null}
+      {loading ? <LoadingState label="Loading markets" rows={6} /> : null}
 
-            return (
-              <button
-                key={market.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => toggleSelected(market.id)}
-                className={[
-                  'min-h-11 rounded-[6px] border px-3 py-2 text-sm font-medium transition',
-                  selected
-                    ? 'border-white bg-white text-black'
-                    : 'border-white/20 bg-white/5 text-zinc-300 hover:border-white/40 hover:text-white',
-                  disabled ? 'cursor-not-allowed opacity-50' : '',
-                ].join(' ')}
-              >
-                {market.city}, {market.state}
-              </button>
-            )
-          })}
-        </div>
-      </section>
-
-      {loadingMarkets || loadingComparison ? (
-        <LoadingState label="Loading comparison data..." />
-      ) : null}
-
-      {error ? (
-        <ErrorState
-          message={error}
-          onRetry={() => setReloadKey((currentKey) => currentKey + 1)}
-        />
-      ) : null}
-
-      {!loadingMarkets && !loadingComparison && !error && selectedMarkets.length >= 2 ? (
+      {!loading && !error ? (
         <>
-          <ComparisonBarChart markets={selectedMarkets} />
-
-          <section className="thin-scrollbar max-w-full overflow-x-auto border border-white/10 bg-black">
-            <table className="min-w-[760px] text-left text-sm text-zinc-300">
-              <thead>
-                <tr className="text-xs uppercase text-zinc-500">
-                  <th className="sticky left-0 z-10 bg-black px-3 py-3">Market</th>
-                  <th className="px-3 py-3">Home Value</th>
-                  <th className="px-3 py-3">Typical Rent</th>
-                  <th className="px-3 py-3">Home Growth</th>
-                  <th className="px-3 py-3">Rent Growth</th>
-                  <th className="px-3 py-3">Rent/Price</th>
-                  <th className="px-3 py-3">Rental Vacancy</th>
-                  <th className="px-3 py-3">Rent Burden</th>
-                </tr>
-              </thead>
-              <tbody ref={tableBodyRef}>
-                {selectedMarkets.map((market) => (
-                  <tr key={market.id} className="border-t border-white/10">
-                    <td className="sticky left-0 z-10 bg-black px-3 py-3 font-semibold text-white">
-                      {market.city}, {market.state}
-                    </td>
-                    <td className="px-3 py-3">
-                      {currency(market.metrics.typicalHomeValue)}
-                    </td>
-                    <td className="px-3 py-3">
-                      {currency(market.metrics.typicalRent)}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={
-                          market.metrics.homeGrowthYoY < 0
-                            ? 'text-rose-300'
-                            : 'text-emerald-300'
-                        }
-                      >
-                        {market.metrics.homeGrowthYoY > 0 ? '+' : ''}
-                        {percent(market.metrics.homeGrowthYoY)}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={
-                          market.metrics.rentGrowthYoY < 0
-                            ? 'text-rose-300'
-                            : 'text-emerald-300'
-                        }
-                      >
-                        {market.metrics.rentGrowthYoY > 0 ? '+' : ''}
-                        {percent(market.metrics.rentGrowthYoY)}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3">
-                      {percent(market.metrics.rentToPriceRatio)}
-                    </td>
-                    <td className="px-3 py-3">
-                      {market.dataCoverage?.vacancyRate === false
-                        ? 'Not available'
-                        : percent(market.metrics.vacancyRate)}
-                    </td>
-                    <td className="px-3 py-3">
-                      {market.dataCoverage?.rentBurden === false
-                        ? 'Not available'
-                        : percent(market.metrics.rentBurden)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {/* Picker */}
+          <section className="border border-ps-ink bg-ps-surface">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ps-line px-5 py-3.5">
+              <span className="ps-mono text-xs tracking-[0.12em]">
+                SELECTED <span className="text-ps-ink underline decoration-ps-accent decoration-2 underline-offset-4">{selected.length}</span> / {MAX_COMPARE}
+              </span>
+              <label className="flex h-10 w-full items-center gap-2.5 border border-ps-line-strong bg-ps-field px-3 text-ps-muted focus-within:border-ps-ink sm:w-[300px]">
+                <Search size={16} aria-hidden="true" />
+                <span className="ps-sr-only">Find a city</span>
+                <input
+                  value={find}
+                  onChange={(event) => setFind(event.target.value)}
+                  placeholder={`Find a city (${allMarkets.length} markets)`}
+                  className="min-w-0 flex-1 bg-transparent text-sm text-ps-ink outline-none placeholder:text-ps-muted"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2 px-5 py-4">
+              {selected.map((market) => (
+                <button
+                  key={market.id}
+                  type="button"
+                  aria-label={`Remove ${market.city}, ${market.state}`}
+                  onClick={() => remove(market.id)}
+                  className="ps-focus flex h-10 items-center gap-2 border border-ps-ink bg-ps-ink px-3.5 text-sm font-semibold text-white"
+                >
+                  {market.city}, {market.state}
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ))}
+              {selected.length > 0 ? <span aria-hidden="true" className="mx-1.5 w-px bg-ps-line-strong" /> : null}
+              {suggestions.map((market) => (
+                <button
+                  key={market.id}
+                  type="button"
+                  disabled={full}
+                  onClick={() => add(market.id)}
+                  title={full ? `Remove a market to add another (up to ${MAX_COMPARE})` : undefined}
+                  className="ps-focus h-10 border border-ps-line-strong bg-ps-field px-3.5 text-sm hover:border-ps-ink disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {market.city}, {market.state}
+                </button>
+              ))}
+              {suggestions.length === 0 && find ? <span className="flex h-10 items-center text-sm text-ps-muted">No city matches “{find}”.</span> : null}
+            </div>
           </section>
+
+          {selected.length === 0 ? (
+            <div className="border border-dashed border-ps-ink-2 bg-ps-surface p-10 text-center text-ps-ink-2">
+              Pick two to four markets above to compare them.
+            </div>
+          ) : (
+            <>
+              {/* Spec table */}
+              <section className="border border-ps-ink bg-ps-surface">
+                <div className="thin-scrollbar overflow-x-auto">
+                  <table className="w-full min-w-[760px] border-collapse text-[15px]">
+                    <thead>
+                      <tr className="bg-ps-ink text-left text-ps-dark-text">
+                        <th scope="col" className="ps-mono w-[260px] px-5 py-4 text-[11px] font-medium tracking-[0.1em]">
+                          METRIC
+                        </th>
+                        {selected.map((market, index) => (
+                          <th key={market.id} scope="col" className="border-l border-ps-dark-line px-5 py-4">
+                            <Link to={`/market/${market.id}`} className="ps-focus text-[17px] font-semibold text-white hover:underline">
+                              {market.city}, {market.state}
+                            </Link>
+                            <div className="ps-mono mt-0.5 text-[11px] font-normal text-ps-dark-muted">MKT-{String(index + 1).padStart(2, '0')}</div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => {
+                        const leader = leaderIndex(row, selected)
+                        return (
+                          <tr key={row.label} className="border-b border-ps-line">
+                            <th scope="row" className="px-5 py-4 text-left font-medium">
+                              {row.label}
+                            </th>
+                            {selected.map((market, index) => {
+                              const value = row.read(market)
+                              return (
+                                <td
+                                  key={market.id}
+                                  className={`ps-mono border-l border-ps-line px-5 py-4 ${index === leader ? 'bg-ps-field' : ''} ${
+                                    value != null && row.signed ? changeColor(value) : ''
+                                  }`}
+                                >
+                                  <span className="flex items-center justify-between gap-3">
+                                    {value == null ? <span className="text-ps-muted">No data</span> : row.format(value)}
+                                    {index === leader ? (
+                                      <span className="bg-ps-accent px-1.5 py-0.5 text-[10px] tracking-[0.08em] text-ps-ink">LEADS</span>
+                                    ) : null}
+                                  </span>
+                                </td>
+                              )
+                            })}
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="ps-mono flex items-center justify-between px-5 py-3 text-xs text-ps-muted">
+                  <span>
+                    {rows.length} of {ROWS.length} metrics shown
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRows((value) => !value)}
+                    className="ps-focus ps-sans h-10 border border-ps-ink px-3.5 text-sm font-medium text-ps-ink ps-sweep"
+                  >
+                    {showAllRows ? `Show ${ROWS_COLLAPSED} key metrics` : `Show all ${ROWS.length} metrics`}
+                  </button>
+                </div>
+              </section>
+
+              {/* Charts */}
+              <div className="flex flex-wrap gap-6">
+                <Panel label="Home value growth · YoY" className="flex-[1_1_500px]">
+                  <DivergingBars markets={selected} />
+                </Panel>
+                <Panel label="Rent-to-price ratio" className="flex-[1_1_500px]">
+                  <YieldBars markets={selected} />
+                </Panel>
+              </div>
+              <p className="text-sm text-ps-muted">
+                A <span className="bg-ps-accent px-1 text-ps-ink">LEADS</span> tag marks the best value in rows where higher or
+                lower is clearly better; the leading bar in each chart is orange. Metro figures are each city’s metro.
+              </p>
+            </>
+          )}
         </>
       ) : null}
+    </div>
+  )
+}
 
-      {!loadingMarkets && !loadingComparison && !error && selectedMarkets.length < 2 ? (
-        <div className="rounded-[8px] border border-dashed border-white/20 bg-black p-8 text-center text-sm text-zinc-400">
-          Select at least two markets to compare.
-        </div>
-      ) : null}
+function BarRow({ name, children, value, valueClass = '' }: { name: string; children: ReactNode; value: string; valueClass?: string }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,110px)_minmax(0,1fr)_64px] items-center gap-3 sm:grid-cols-[140px_minmax(0,1fr)_64px]">
+      <span className="truncate text-sm">{name}</span>
+      {children}
+      <span className={`ps-mono text-right text-sm ${valueClass}`}>{value}</span>
+    </div>
+  )
+}
+
+function DivergingBars({ markets }: { markets: MarketData[] }) {
+  const values = markets.map((market) => market.metrics.homeGrowthYoY)
+  // Symmetric scale, rounded up to a whole 4%.
+  const scale = Math.max(4, Math.ceil(Math.max(...values.map(Math.abs)) / 4) * 4)
+  const top = Math.max(...values)
+
+  return (
+    <div className="flex flex-col gap-[18px] px-5 py-6">
+      {markets.map((market) => {
+        const value = market.metrics.homeGrowthYoY
+        const width = (Math.abs(value) / scale) * 50
+        return (
+          <BarRow key={market.id} name={market.city} value={`${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}%`} valueClass={changeColor(value)}>
+            <div className="relative h-[18px] bg-[#E4E2DD]">
+              <div aria-hidden="true" className="absolute -bottom-1 -top-1 left-1/2 w-px bg-ps-ink" />
+              <div
+                className={`absolute h-[18px] ${value < 0 ? 'bg-ps-neg' : value === top ? 'bg-ps-accent' : 'bg-ps-ink'}`}
+                style={value < 0 ? { right: '50%', width: `${width}%` } : { left: '50%', width: `${width}%` }}
+              />
+            </div>
+          </BarRow>
+        )
+      })}
+      <div className="ps-mono grid grid-cols-[minmax(0,110px)_minmax(0,1fr)_64px] gap-3 text-[11px] text-ps-muted sm:grid-cols-[140px_minmax(0,1fr)_64px]">
+        <span />
+        <span className="flex justify-between">
+          <span>−{scale}%</span>
+          <span>0</span>
+          <span>+{scale}%</span>
+        </span>
+        <span />
+      </div>
+    </div>
+  )
+}
+
+function YieldBars({ markets }: { markets: MarketData[] }) {
+  const values = markets.map((market) => market.metrics.rentToPriceRatio)
+  const scale = Math.max(10, Math.ceil(Math.max(...values) / 5) * 5)
+  const top = Math.max(...values)
+
+  return (
+    <div className="flex flex-col gap-[18px] px-5 py-6">
+      {markets.map((market) => {
+        const value = market.metrics.rentToPriceRatio
+        return (
+          <BarRow key={market.id} name={market.city} value={fmtPct(value)}>
+            <div className="h-[18px] bg-[#E4E2DD]">
+              <div className={`h-[18px] ${value === top ? 'bg-ps-accent' : 'bg-ps-ink'}`} style={{ width: `${(value / scale) * 100}%` }} />
+            </div>
+          </BarRow>
+        )
+      })}
+      <div className="ps-mono grid grid-cols-[minmax(0,110px)_minmax(0,1fr)_64px] gap-3 text-[11px] text-ps-muted sm:grid-cols-[140px_minmax(0,1fr)_64px]">
+        <span />
+        <span className="flex justify-between">
+          <span>0%</span>
+          <span>{scale / 2}%</span>
+          <span>{scale}%</span>
+        </span>
+        <span />
+      </div>
     </div>
   )
 }

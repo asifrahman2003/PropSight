@@ -1,19 +1,30 @@
-import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
+import { AlertTriangle, RefreshCw } from 'lucide-react'
 
 type LoadingStateProps = {
   label?: string
+  /** Placeholder rows, so the box is roughly the size of what it stands in for. */
+  rows?: number
 }
 
-export const LoadingState = ({ label = 'Loading market data...' }: LoadingStateProps) => {
-  return (
-    <div className="flex min-h-36 items-center justify-center border border-white/10 bg-black p-5 text-sm text-zinc-500 sm:min-h-44 sm:p-8">
-      <span className="inline-flex items-center gap-2">
-        <Loader2 className="h-4 w-4 animate-spin text-zinc-300" />
-        {label}
-      </span>
+/** A skeleton panel, labelled for screen readers. */
+export const LoadingState = ({ label = 'Loading market data…', rows = 4 }: LoadingStateProps) => (
+  <div role="status" aria-busy="true" className="border border-ps-ink bg-ps-surface">
+    <div className="ps-mono flex items-center gap-2.5 border-b border-ps-ink px-5 py-3.5 text-xs uppercase tracking-[0.1em]">
+      <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-ps-accent" />
+      {label}
     </div>
-  )
-}
+    {Array.from({ length: rows }).map((_, index) => (
+      <div
+        key={index}
+        aria-hidden="true"
+        className={`flex items-center gap-6 px-5 py-4 ${index < rows - 1 ? 'border-b border-ps-line' : ''}`}
+      >
+        <span className="h-2.5 w-10 animate-pulse bg-ps-track" />
+        <span className="h-2.5 animate-pulse bg-ps-track" style={{ width: `${55 - (index % 3) * 12}%` }} />
+      </div>
+    ))}
+  </div>
+)
 
 type ErrorStateProps = {
   title?: string
@@ -21,30 +32,24 @@ type ErrorStateProps = {
   onRetry?: () => void
 }
 
-export const ErrorState = ({
-  title = 'Data request failed',
-  message,
-  onRetry,
-}: ErrorStateProps) => {
-  return (
-    <div className="border border-red-400/25 bg-red-950/15 p-4 text-sm sm:p-6">
-      <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
-        <div>
-          <p className="font-medium text-red-100">{title}</p>
-          <p className="mt-1 leading-relaxed text-red-200/70">{message}</p>
-          {onRetry ? (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="mt-4 inline-flex h-11 items-center gap-2 rounded-[6px] border border-red-300/30 px-3 text-xs font-medium text-red-100 transition hover:bg-red-300 hover:text-black"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry
-            </button>
-          ) : null}
-        </div>
+export const ErrorState = ({ title = 'Data request failed', message, onRetry }: ErrorStateProps) => (
+  <div role="alert" className="flex flex-wrap items-start justify-between gap-4 border border-ps-neg bg-ps-field p-5">
+    <div className="flex items-start gap-3">
+      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-ps-neg" aria-hidden="true" />
+      <div>
+        <p className="font-semibold text-ps-ink">{title}</p>
+        <p className="mt-1 leading-relaxed text-ps-ink-2">{message}</p>
       </div>
     </div>
-  )
-}
+    {onRetry ? (
+      <button
+        type="button"
+        onClick={onRetry}
+        className="ps-focus inline-flex h-11 items-center gap-2 border border-ps-ink px-4 text-sm font-medium ps-sweep"
+      >
+        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        Retry
+      </button>
+    ) : null}
+  </div>
+)

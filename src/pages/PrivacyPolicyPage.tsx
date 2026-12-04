@@ -1,55 +1,87 @@
-import { SectionHeading } from '../components/shared/SectionHeading'
-
-const sections = [
-  {
-    title: 'What PropSight Stores',
-    body: 'Guest watchlists are stored in browser localStorage. API-backed accounts store a name, email address, password hash, session-token hash, and saved market IDs in SQLite.',
-  },
-  {
-    title: 'What PropSight Does Not Store',
-    body: 'PropSight does not store raw passwords or raw session tokens. This portfolio version does not collect payment details, uploaded documents, private property records, or personal financial profiles.',
-  },
-  {
-    title: 'Account Sessions',
-    body: 'The browser stores the active bearer token locally so the user can remain signed in. The backend stores only its SHA-256 hash and checks authorization before accessing account watchlists.',
-  },
-  {
-    title: 'External Data Sources',
-    body: 'Future ingestion adapters may call public APIs such as Census ACS or HUD FMR when configured with optional API keys or tokens. Those credentials should remain in local environment variables.',
-  },
-]
+import { Link } from 'react-router-dom'
+import { DocPage, Note } from '../components/ui/DocPage'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 export const PrivacyPolicyPage = () => {
+  useDocumentTitle('Privacy policy')
+
   return (
-    <div className="space-y-8">
-      <SectionHeading
-        eyebrow="Privacy"
-        title="A simple privacy model for a portfolio-stage analytics app"
-        description="PropSight focuses on public market data, lightweight accounts, and saved-market research rather than personal financial profiles."
-      />
-
-      <section className="grid border-t border-l border-white/10 md:grid-cols-2">
-        {sections.map(({ title, body }) => (
-          <article key={title} className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
-            <h2 className="font-heading text-2xl font-semibold text-white">
-              {title}
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-500">{body}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="border border-white/10 bg-black p-5 sm:p-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-          Production Note
-        </p>
-        <p className="mt-3 max-w-4xl text-sm leading-relaxed text-zinc-500">
-          Before public production deployment, PropSight should add email
-          verification, password recovery, account deletion, rate limiting,
-          deployment-grade secret management, and a formal privacy policy
-          reviewed for the deployment region.
-        </p>
-      </section>
-    </div>
+    <DocPage
+      eyebrow="Legal · DOC-03"
+      title="Privacy policy"
+      lede="PropSight works with public market data. It keeps as little about you as it can."
+      updated="Last updated Dec 4, 2026"
+      sections={[
+        {
+          id: 'accounts',
+          title: 'If you create an account',
+          content: (
+            <>
+              <p>PropSight stores your name, email address, a hash of your password, a hash of each sign-in session, and the IDs of markets you save. It never stores your password or session token in readable form.</p>
+              <p>Your browser keeps the session token so you stay signed in; the server checks it before showing or changing your saved markets.</p>
+            </>
+          ),
+        },
+        {
+          id: 'browser',
+          title: 'Kept only in your browser',
+          content: (
+            <ul>
+              <li>Saved markets while you are signed out.</li>
+              <li>Calculator scenarios you save.</li>
+              <li>Your current AI analyst conversation, until you close the tab.</li>
+            </ul>
+          ),
+        },
+        {
+          id: 'analyst',
+          title: 'AI analyst',
+          content: (
+            <>
+              <p>
+                Questions you ask <Link to="/ask">Ask PropSight</Link> are sent to Anthropic’s Claude API to produce the answer. Don’t
+                include personal or sensitive information in a question.
+              </p>
+              <p>
+                To enforce daily limits, PropSight counts questions per account, or for guests per day by a hash of the IP address
+                combined with the date. The IP address itself is not stored, and the hash changes daily. Token usage and cost are recorded
+                as daily totals.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: 'not-collected',
+          title: 'What PropSight doesn’t collect',
+          content: (
+            <p>No payment details, uploaded documents, property records or financial profiles. No advertising or analytics trackers.</p>
+          ),
+        },
+        {
+          id: 'hosting',
+          title: 'Hosting',
+          content: (
+            <p>
+              The site is served by Vercel, the API by Render, and the database by Neon (Postgres). These providers process requests to
+              run the service.
+            </p>
+          ),
+        },
+        {
+          id: 'limits',
+          title: 'Current limits',
+          content: (
+            <Note>
+              PropSight is in public beta and doesn’t yet offer email verification, password recovery or self-service account
+              deletion. To have an account removed, open an issue on the{' '}
+              <a href="https://github.com/asifrahman2003/PropSight" target="_blank" rel="noreferrer">
+                GitHub repository
+              </a>
+              .
+            </Note>
+          ),
+        },
+      ]}
+    />
   )
 }

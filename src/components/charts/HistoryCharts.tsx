@@ -1,43 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
 import { useAnimationSettings } from '../../context/animation'
+import { fmtMonth, fmtPct, fmtUSD } from '../../lib/format'
 import { marketsApi } from '../../services/marketsApi'
 import type { HistoryPoint, MarketHistory, MortgageRateHistory } from '../../types/market'
-import { currency, percent } from '../../utils/formatters'
-import { RESPONSIVE_CHART_INITIAL_DIMENSION } from './chartConfig'
+import { ChartHeader, LegendKey, RangeSwitch } from './ChartParts'
+import { CHART, RESPONSIVE_CHART_INITIAL_DIMENSION } from './chartConfig'
 
-const TICK = { fontSize: 11, fill: '#52525b' }
-
-const tooltipStyle = {
-  background: '#09090b',
-  border: '1px solid rgba(255,255,255,0.1)',
-  borderRadius: 0,
-  fontSize: 12,
-  color: '#e4e4e7',
-  padding: '8px 12px',
-}
-
-const RANGES = [
-  { label: '1Y', months: 12 },
-  { label: '5Y', months: 60 },
-  { label: '10Y', months: 120 },
-  { label: 'All', months: Infinity },
-] as const
-
-type RangeLabel = (typeof RANGES)[number]['label']
-
-/** "2008-09" -> "Sep 2008" */
-const monthLabel = (month: string) =>
-  new Date(`${month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+const RANGES = { '1Y': 12, '5Y': 60, '10Y': 120, All: Infinity } as const
+type RangeLabel = keyof typeof RANGES
+const RANGE_LABELS = Object.keys(RANGES) as RangeLabel[]
 
 const monthIndex = (month: string) => {
   const [year, number] = month.split('-').map(Number)
@@ -57,46 +38,19 @@ const yearTicks = (points: HistoryPoint[]) => {
 }
 
 const tickLabel = (ticks: string[] | undefined) => (month: string) =>
-  ticks ? month.slice(0, 4) : monthLabel(month)
-
-const RangeButtons = ({
-  value,
-  onChange,
-}: {
-  value: RangeLabel
-  onChange: (range: RangeLabel) => void
-}) => (
-  <div className="flex gap-1" role="group" aria-label="Time range">
-    {RANGES.map(({ label }) => (
-      <button
-        key={label}
-        type="button"
-        onClick={() => onChange(label)}
-        aria-pressed={value === label}
-        className={[
-          'rounded-sm border px-2 py-1 font-mono text-[11px] transition',
-          value === label
-            ? 'border-white bg-white text-black'
-            : 'border-white/15 text-zinc-400 hover:border-white/30 hover:text-white',
-        ].join(' ')}
-      >
-        {label}
-      </button>
-    ))}
-  </div>
-)
+  ticks ? month.slice(0, 4) : fmtMonth(month)
 
 /** "first → last (+x%)" for one series over the visible range. */
-const describeChange = (points: HistoryPoint[], format: (value: number) => string) => {
+const describeChange = (points: HistoryPoint[]) => {
   if (points.length < 2) return null
 
   const first = points[0]
   const last = points[points.length - 1]
   const change = (last.value / first.value - 1) * 100
 
-  return `${format(first.value)} (${monthLabel(first.month)}) → ${format(last.value)} (${monthLabel(
-    last.month,
-  )}), ${change >= 0 ? '+' : ''}${change.toFixed(0)}%`
+  return `${fmtUSD(first.value)} (${fmtMonth(first.month)}) → ${fmtUSD(last.value)} (${fmtMonth(last.month)}), ${
+    change >= 0 ? '+' : '−'
+  }${Math.abs(change).toFixed(0)}%`
 }
 
 export const MarketHistoryChart = ({ marketId }: { marketId: string }) => {
@@ -125,10 +79,9 @@ export const MarketHistoryChart = ({ marketId }: { marketId: string }) => {
   const view = useMemo(() => {
     if (!history || history.homeValue.length === 0) return null
 
-    const months = RANGES.find((option) => option.label === range)?.months ?? Infinity
     const lastMonth = history.homeValue[history.homeValue.length - 1].month
-    const homeValue = withinRange(history.homeValue, months, lastMonth)
-    const rent = withinRange(history.rent, months, lastMonth)
+    const homeValue = withinRange(history.homeValue, RANGES[range], lastMonth)
+    const rent = withinRange(history.rent, RANGES[range], lastMonth)
     const rentByMonth = new Map(rent.map((point) => [point.month, point.value]))
 
     return {
@@ -144,36 +97,26 @@ export const MarketHistoryChart = ({ marketId }: { marketId: string }) => {
   }, [history, range])
 
   return (
-    <article className="min-w-0 border border-white/10 bg-black p-4 md:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-            Price &amp; Rent History
-          </p>
-          <p className="mt-1 font-heading text-base font-semibold text-white">
-            Typical Home Value vs Typical Rent
-          </p>
-        </div>
-        {view ? <RangeButtons value={range} onChange={setRange} /> : null}
-      </div>
+    <section className="flex min-w-0 flex-col border border-ps-ink bg-ps-surface">
+      <ChartHeader eyebrow="Trend" title="Rent vs home value">
+        <LegendKey color={CHART.ink} label="Home value" />
+        <LegendKey color={CHART.accent} label="Rent" />
+        {view ? <RangeSwitch options={RANGE_LABELS} value={range} onChange={setRange} /> : null}
+      </ChartHeader>
 
-      <div className="mt-4 h-60 min-w-0 w-full sm:mt-5 sm:h-72">
+      <div className="h-64 min-w-0 w-full px-3 pt-6 sm:h-[300px]">
         {error ? (
-          <p className="flex h-full items-center justify-center text-sm text-zinc-500">
-            History could not be loaded.
-          </p>
+          <p className="flex h-full items-center justify-center text-sm text-ps-muted">History could not be loaded.</p>
         ) : !view ? (
-          <p className="flex h-full items-center justify-center text-sm text-zinc-600">
-            Loading history...
-          </p>
+          <div aria-label="Loading history" className="h-full animate-pulse bg-ps-track/50" />
         ) : (
           <ResponsiveContainer width="100%" height="100%" initialDimension={RESPONSIVE_CHART_INITIAL_DIMENSION}>
             <LineChart data={view.data}>
-              <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
+              <CartesianGrid vertical={false} stroke={CHART.grid} />
               <XAxis
                 dataKey="month"
-                tick={TICK}
-                axisLine={false}
+                tick={CHART.tick}
+                axisLine={{ stroke: CHART.ink }}
                 tickLine={false}
                 ticks={view.ticks}
                 minTickGap={view.ticks ? 4 : 28}
@@ -183,37 +126,34 @@ export const MarketHistoryChart = ({ marketId }: { marketId: string }) => {
               <YAxis
                 yAxisId="home"
                 domain={['auto', 'auto']}
-                tick={TICK}
+                tick={CHART.tick}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v: number) => `$${Math.round(v / 1000)}k`}
-                width={48}
+                width={52}
               />
               <YAxis
                 yAxisId="rent"
                 orientation="right"
                 domain={['auto', 'auto']}
-                tick={TICK}
+                tick={CHART.tick}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v: number) => `$${Math.round(v).toLocaleString()}`}
-                width={56}
+                width={58}
               />
               <Tooltip
-                contentStyle={tooltipStyle}
-                labelStyle={{ color: '#71717a', marginBottom: 4 }}
-                labelFormatter={(month) => monthLabel(String(month))}
-                formatter={(value, name) =>
-                  value == null ? ['Not available', name] : [currency(Number(value)), name]
-                }
+                contentStyle={CHART.tooltip}
+                labelStyle={CHART.tooltipLabel}
+                labelFormatter={(month) => fmtMonth(String(month))}
+                formatter={(value, name) => (value == null ? ['Not available', name] : [fmtUSD(Number(value)), name])}
               />
-              <Legend wrapperStyle={{ fontSize: 11, color: '#71717a' }} />
               <Line
                 yAxisId="home"
                 type="monotone"
                 dataKey="homeValue"
-                name="Home Value"
-                stroke="#e4e4e7"
+                name="Home value"
+                stroke={CHART.ink}
                 strokeWidth={2}
                 dot={false}
                 isAnimationActive={!motion.reducedMotion}
@@ -224,8 +164,8 @@ export const MarketHistoryChart = ({ marketId }: { marketId: string }) => {
                 yAxisId="rent"
                 type="monotone"
                 dataKey="rent"
-                name="Typical Rent"
-                stroke="#f59e0b"
+                name="Rent"
+                stroke={CHART.accent}
                 strokeWidth={2}
                 dot={false}
                 // Zillow occasionally skips a month (e.g. Miami, Jul 2021); bridge it.
@@ -241,31 +181,33 @@ export const MarketHistoryChart = ({ marketId }: { marketId: string }) => {
       </div>
 
       {view ? (
-        <div className="mt-3 space-y-1 text-xs leading-relaxed text-zinc-500">
-          {describeChange(view.homeValue, currency) ? (
+        <div className="flex flex-col gap-1 border-t border-ps-line px-5 py-4 text-sm text-ps-ink-2">
+          {describeChange(view.homeValue) ? (
             <p>
-              <span className="text-zinc-300">Home value:</span> {describeChange(view.homeValue, currency)}
+              <span className="font-semibold text-ps-ink">Home value:</span>{' '}
+              <span className="ps-mono">{describeChange(view.homeValue)}</span>
             </p>
           ) : null}
-          {describeChange(view.rent, currency) ? (
+          {describeChange(view.rent) ? (
             <p>
-              <span className="text-amber-300/90">Rent:</span> {describeChange(view.rent, currency)}
+              <span className="font-semibold text-ps-ink">Rent:</span> <span className="ps-mono">{describeChange(view.rent)}</span>
             </p>
           ) : null}
-          <p className="text-zinc-600">
-            Zillow Home Value Index and Observed Rent Index, monthly. Rent data starts in{' '}
-            {history?.rent[0] ? monthLabel(history.rent[0].month) : 'a later year'} for this city.
+          <p className="text-[13px] text-ps-muted">
+            Zillow Home Value Index and Observed Rent Index, monthly.
+            {history?.rent[0] ? ` Rent data starts in ${fmtMonth(history.rent[0].month)} for this city.` : ''}
           </p>
         </div>
       ) : null}
-    </article>
+    </section>
   )
 }
 
-export const MortgageRateHistoryChart = () => {
+/** The 30-year rate since 1971 with latest/high/low stats; `embedded` drops the outer panel. */
+export const MortgageRateHistoryChart = ({ embedded = false }: { embedded?: boolean }) => {
   const motion = useAnimationSettings()
   const [history, setHistory] = useState<MortgageRateHistory | null>(null)
-  const [range, setRange] = useState<RangeLabel>('All')
+  const [range, setRange] = useState<RangeLabel>('10Y')
 
   useEffect(() => {
     let cancelled = false
@@ -285,78 +227,98 @@ export const MortgageRateHistoryChart = () => {
 
   const points = useMemo(() => {
     const all = history?.mortgageRate30 ?? []
-
-    if (!all.length) return []
-
-    const months = RANGES.find((option) => option.label === range)?.months ?? Infinity
-    return withinRange(all, months, all[all.length - 1].month)
+    return all.length ? withinRange(all, RANGES[range], all[all.length - 1].month) : []
   }, [history, range])
 
-  if (!points.length) return null
+  if (!points.length) {
+    return <div aria-label="Loading mortgage rate history" className="h-[340px] animate-pulse bg-ps-track/50" />
+  }
 
   const ticks = yearTicks(points)
   const latest = points[points.length - 1]
   const peak = points.reduce((best, point) => (point.value > best.value ? point : best))
   const low = points.reduce((best, point) => (point.value < best.value ? point : best))
 
-  return (
-    <article className="min-w-0 border border-white/10 bg-black p-4 md:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-            Financing Context
-          </p>
-          <p className="mt-1 font-heading text-base font-semibold text-white">
-            30-Year Mortgage Rate, {points[0].month.slice(0, 4)}-{latest.month.slice(0, 4)}
-          </p>
+  const body = (
+    <div className="flex flex-col lg:flex-row">
+      <dl className="grid grid-cols-3 border-b border-ps-line lg:w-[260px] lg:grid-cols-1 lg:border-b-0 lg:border-r">
+        {[
+          { label: 'Latest', value: fmtPct(latest.value, 2), note: `${fmtMonth(latest.month)} average so far` },
+          { label: 'Range high', value: fmtPct(peak.value, 2), note: fmtMonth(peak.month) },
+          { label: 'Range low', value: fmtPct(low.value, 2), note: fmtMonth(low.month) },
+        ].map((item, index) => (
+          <div key={item.label} className={`px-5 py-4 ${index > 0 ? 'border-l border-ps-line lg:border-l-0 lg:border-t' : ''}`}>
+            <dt className="ps-mono text-[11px] uppercase tracking-[0.1em] text-ps-muted">{item.label}</dt>
+            <dd className="ps-mono mt-1.5 text-[24px] md:text-[30px]">{item.value}</dd>
+            <dd className="text-xs text-ps-muted">{item.note}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+          <span className="flex flex-wrap gap-4">
+            <LegendKey color={CHART.ink} label="30-year fixed" />
+            <LegendKey color={CHART.accent} label="Today" dashed />
+          </span>
+          <RangeSwitch options={RANGE_LABELS} value={range} onChange={setRange} />
         </div>
-        <RangeButtons value={range} onChange={setRange} />
+        <div className="h-56 min-w-0 w-full px-3 pt-4">
+          <ResponsiveContainer width="100%" height="100%" initialDimension={RESPONSIVE_CHART_INITIAL_DIMENSION}>
+            <LineChart data={points}>
+              <CartesianGrid vertical={false} stroke={CHART.grid} />
+              <XAxis
+                dataKey="month"
+                tick={CHART.tick}
+                axisLine={{ stroke: CHART.ink }}
+                tickLine={false}
+                ticks={ticks}
+                minTickGap={ticks ? 4 : 28}
+                tickFormatter={tickLabel(ticks)}
+              />
+              <YAxis
+                domain={['auto', 'auto']}
+                tick={CHART.tick}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={(v: number) => `${v}%`}
+                width={40}
+              />
+              <Tooltip
+                contentStyle={CHART.tooltip}
+                labelStyle={CHART.tooltipLabel}
+                labelFormatter={(month) => fmtMonth(String(month))}
+                formatter={(value) => [fmtPct(Number(value), 2), '30-year rate']}
+              />
+              <ReferenceLine y={latest.value} stroke={CHART.accent} strokeDasharray="5 4" />
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke={CHART.ink}
+                strokeWidth={2}
+                dot={false}
+                isAnimationActive={!motion.reducedMotion}
+                animationDuration={motion.durations.chartDraw}
+                animationEasing={motion.easings.chart}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="px-5 pb-4 pt-2 text-[13px] text-ps-muted">
+          Freddie Mac Primary Mortgage Market Survey, monthly average of weekly rates.
+        </p>
       </div>
-      <div className="mt-4 h-44 min-w-0 w-full">
-        <ResponsiveContainer width="100%" height="100%" initialDimension={RESPONSIVE_CHART_INITIAL_DIMENSION}>
-          <LineChart data={points}>
-            <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
-            <XAxis
-              dataKey="month"
-              tick={TICK}
-              axisLine={false}
-              tickLine={false}
-              ticks={ticks}
-              minTickGap={ticks ? 4 : 28}
-              tickFormatter={tickLabel(ticks)}
-            />
-            <YAxis
-              domain={['auto', 'auto']}
-              tick={TICK}
-              axisLine={false}
-              tickLine={false}
-              tickFormatter={(v: number) => `${v}%`}
-              width={40}
-            />
-            <Tooltip
-              contentStyle={tooltipStyle}
-              labelStyle={{ color: '#71717a', marginBottom: 4 }}
-              labelFormatter={(month) => monthLabel(String(month))}
-              formatter={(value) => [percent(Number(value), 2), '30-year rate']}
-            />
-            <Line
-              type="monotone"
-              dataKey="value"
-              stroke="#818cf8"
-              strokeWidth={2}
-              dot={false}
-              isAnimationActive={!motion.reducedMotion}
-              animationDuration={motion.durations.chartDraw}
-              animationEasing={motion.easings.chart}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="mt-3 text-xs leading-relaxed text-zinc-500">
-        Latest {percent(latest.value, 2)} ({monthLabel(latest.month)} average so far). In this range: high{' '}
-        {percent(peak.value, 2)} ({monthLabel(peak.month)}), low {percent(low.value, 2)} (
-        {monthLabel(low.month)}). Freddie Mac PMMS, monthly average of weekly rates.
-      </p>
-    </article>
+    </div>
+  )
+
+  if (embedded) return body
+
+  return (
+    <section className="flex min-w-0 flex-col border border-ps-ink bg-ps-surface">
+      <ChartHeader
+        eyebrow="Financing context"
+        title={`30-year mortgage rate, ${points[0].month.slice(0, 4)}–${latest.month.slice(0, 4)}`}
+      />
+      {body}
+    </section>
   )
 }

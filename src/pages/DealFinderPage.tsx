@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ChartHeader } from '../components/charts/ChartParts'
 import { MortgageRateHistoryChart } from '../components/charts/HistoryCharts'
-import { ErrorState, LoadingState } from '../components/shared/AsyncState'
-import { SectionHeading } from '../components/shared/SectionHeading'
+import { ErrorState } from '../components/shared/AsyncState'
+import { Field, PageHeader } from '../components/ui/primitives'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { fmtDay, fmtPct, fmtUSD } from '../lib/format'
 import { dealsApi } from '../services/dealsApi'
 import type { Deal, DealSearch, DealSort, DealsResponse } from '../types/deals'
 import { calculatorLink } from '../utils/calculatorLink'
-import { currency, percent } from '../utils/formatters'
 
 const SORT_OPTIONS: Array<{ value: DealSort; label: string }> = [
   { value: 'cashOnCash', label: 'Cash-on-cash return' },
@@ -30,14 +32,12 @@ const readForm = (params: URLSearchParams): FormState => ({
   mortgageRate: params.get('mortgageRate') ?? '',
   minCashOnCash: params.get('minCashOnCash') ?? '',
   state: params.get('state') ?? '',
-  sort: (SORT_OPTIONS.some((o) => o.value === params.get('sort'))
-    ? params.get('sort')
-    : 'cashOnCash') as DealSort,
+  sort: (SORT_OPTIONS.some((option) => option.value === params.get('sort')) ? params.get('sort') : 'cashOnCash') as DealSort,
 })
 
 const toSearch = (form: FormState): DealSearch => {
   const number = (value: string) =>
-    value.trim() === '' || !Number.isFinite(Number(value)) ? undefined : Number(value)
+    value.trim() === '' || !Number.isFinite(Number(value.replace(/[$,]/g, ''))) ? undefined : Number(value.replace(/[$,]/g, ''))
 
   return {
     maxPrice: number(form.maxPrice),
@@ -50,28 +50,16 @@ const toSearch = (form: FormState): DealSearch => {
   }
 }
 
-const formatDate = (value: string) => {
-  const match = value.match(/\d{4}-\d{2}-\d{2}/)
-
-  return match
-    ? value.replace(
-        match[0],
-        new Date(`${match[0]}T00:00:00`).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        }),
-      )
-    : value
-}
-
-const signedCurrency = (value: number) =>
-  `${value < 0 ? '−' : '+'}${currency(Math.abs(value))}`
+const signedUSD = (value: number) => `${value < 0 ? '−' : '+'}${fmtUSD(Math.abs(value))}`
 
 const inputClass =
-  'mt-1.5 h-10 w-full rounded-[6px] border border-white/15 bg-black px-3 font-mono text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none'
+  'ps-focus ps-sans h-12 w-full border border-ps-line-strong bg-ps-field px-3 text-base text-ps-ink focus:border-ps-ink'
+// No px-* here: it would compete with pr-10, which leaves room for the chevron.
+const selectClass =
+  'ps-focus ps-sans h-12 w-full border border-ps-line-strong bg-ps-field pl-3 pr-10 text-base text-ps-ink focus:border-ps-ink'
 
 export const DealFinderPage = () => {
+  useDocumentTitle('Deal finder')
   const [searchParams, setSearchParams] = useSearchParams()
   const [form, setForm] = useState<FormState>(() => readForm(searchParams))
   const [response, setResponse] = useState<DealsResponse | null>(null)
@@ -83,26 +71,21 @@ export const DealFinderPage = () => {
   useEffect(() => {
     let cancelled = false
 
-    const load = async () => {
-      setLoading(true)
-      setError(null)
-
-      try {
-        const next = await dealsApi.findDeals(toSearch(readForm(new URLSearchParams(searchKey))))
-        if (!cancelled) setResponse(next)
-      } catch (requestError) {
-        if (!cancelled) {
-          setResponse(null)
-          setError(
-            requestError instanceof Error ? requestError.message : 'Unable to find deals.',
-          )
-        }
-      } finally {
+    dealsApi
+      .findDeals(toSearch(readForm(new URLSearchParams(searchKey))))
+      .then((next) => {
+        if (cancelled) return
+        setResponse(next)
+        setError(null)
+      })
+      .catch((requestError: unknown) => {
+        if (cancelled) return
+        setResponse(null)
+        setError(requestError instanceof Error ? requestError.message : 'Unable to find deals.')
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false)
-      }
-    }
-
-    void load()
+      })
 
     return () => {
       cancelled = true
@@ -117,213 +100,188 @@ export const DealFinderPage = () => {
       if (String(value).trim() !== '') params.set(key, String(value).trim())
     }
 
+    setLoading(true)
     setSearchParams(params)
   }
 
-  const update = (key: keyof FormState, value: string) =>
-    setForm((current) => ({ ...current, [key]: value }))
+  const update = (key: keyof FormState) => (value: string) => setForm((current) => ({ ...current, [key]: value }))
+  const sortLabel = SORT_OPTIONS.find((option) => option.value === readForm(searchParams).sort)?.label ?? ''
 
   return (
-    <div className="space-y-7">
-      <SectionHeading
-        eyebrow="Deal Finder"
-        title="Which cities cash-flow at today's rates?"
-        description="Each city is modeled as buying its typical home and renting it at the typical rent, using that city's real rental vacancy and property tax rates."
+    <div className="flex flex-col gap-7">
+      <PageHeader
+        eyebrow="Deal finder"
+        title="Which cities cash-flow at today’s rates?"
+        lede="Each city is modelled as buying its typical home and renting it at the typical rent, using that city’s real rental vacancy and property tax rates."
       />
 
-      <form
-        onSubmit={submit}
-        className="grid gap-4 border border-white/10 bg-black p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-6"
-      >
-        <label className="text-xs text-zinc-500">
-          Max home price
-          <input
-            className={inputClass}
-            inputMode="numeric"
-            placeholder="Any"
-            value={form.maxPrice}
-            onChange={(event) => update('maxPrice', event.target.value)}
-          />
-        </label>
-        <label className="text-xs text-zinc-500">
-          Down payment %
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            value={form.downPaymentPercent}
-            onChange={(event) => update('downPaymentPercent', event.target.value)}
-          />
-        </label>
-        <label className="text-xs text-zinc-500">
-          Mortgage rate %
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            placeholder="Today's average"
-            value={form.mortgageRate}
-            onChange={(event) => update('mortgageRate', event.target.value)}
-          />
-        </label>
-        <label className="text-xs text-zinc-500">
-          Min cash-on-cash %
-          <input
-            className={inputClass}
-            inputMode="decimal"
-            placeholder="Any"
-            value={form.minCashOnCash}
-            onChange={(event) => update('minCashOnCash', event.target.value)}
-          />
-        </label>
-        <label className="text-xs text-zinc-500">
-          State
-          <input
-            className={inputClass}
-            maxLength={2}
-            placeholder="All"
-            value={form.state}
-            onChange={(event) => update('state', event.target.value.toUpperCase())}
-          />
-        </label>
-        <label className="text-xs text-zinc-500">
-          Rank by
-          <select
-            className={inputClass}
-            value={form.sort}
-            onChange={(event) => update('sort', event.target.value)}
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="sm:col-span-2 lg:col-span-6">
+      {/* 01 Assumptions */}
+      <form onSubmit={submit} className="border border-ps-ink bg-ps-surface">
+        <div className="ps-mono flex gap-3 border-b border-ps-ink px-5 py-3.5 text-xs uppercase tracking-[0.12em]">
+          <span className="text-ps-accent">01</span>
+          <span>Assumptions</span>
+        </div>
+        <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+          <Field id="max-price" label="Max home price" prefix="$" inputMode="numeric" placeholder="Any" value={form.maxPrice} onChange={update('maxPrice')} />
+          <Field id="down" label="Down payment" suffix="%" value={form.downPaymentPercent} onChange={update('downPaymentPercent')} />
+          <Field id="rate" label="Mortgage rate" suffix="%" placeholder="Today’s average" value={form.mortgageRate} onChange={update('mortgageRate')} />
+          <Field id="min-coc" label="Min cash-on-cash" suffix="%" placeholder="Any" value={form.minCashOnCash} onChange={update('minCashOnCash')} />
+          <div className="flex flex-col gap-2">
+            <label htmlFor="state" className="text-[13px] font-medium text-ps-ink-2">
+              State
+            </label>
+            <input
+              id="state"
+              maxLength={2}
+              placeholder="All states (e.g. OH)"
+              value={form.state}
+              onChange={(event) => update('state')(event.target.value.toUpperCase())}
+              className={`${inputClass} ps-mono placeholder:text-ps-muted`}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="sort" className="text-[13px] font-medium text-ps-ink-2">
+              Rank by
+            </label>
+            <select id="sort" className={selectClass} value={form.sort} onChange={(event) => update('sort')(event.target.value)}>
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ps-line px-5 py-3.5">
+          <span className="ps-mono text-xs text-ps-muted">Rate empty → uses today’s 30-yr average</span>
           <button
             type="submit"
-            className="h-10 rounded-[6px] bg-white px-5 text-sm font-semibold text-black transition hover:bg-zinc-200"
+            className="ps-focus flex h-12 items-center gap-2 border border-ps-ink bg-ps-accent px-6 font-semibold text-ps-ink hover:brightness-95 ps-press"
           >
-            Find deals
+            Find deals →
           </button>
         </div>
       </form>
 
-      <MortgageRateHistoryChart />
+      {/* 02 Financing context */}
+      <section className="border border-ps-ink bg-ps-surface">
+        <ChartHeader eyebrow="02 · Financing context" title="30-year mortgage rate history" />
+        <MortgageRateHistoryChart embedded />
+      </section>
 
-      {loading ? <LoadingState label="Modeling every market..." /> : null}
+      {/* 03 Results */}
+      {error ? <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} /> : null}
 
-      {error ? (
-        <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
-      ) : null}
+      {!error ? (
+        <section className="border border-ps-ink bg-ps-surface">
+          <div className="ps-mono flex flex-wrap items-center justify-between gap-3 bg-ps-ink px-5 py-3.5 text-xs uppercase tracking-[0.12em] text-ps-dark-text">
+            <span>03 · Results · ranked by {sortLabel.toLowerCase()}</span>
+            <span className="text-ps-dark-muted">{loading || !response ? '… markets' : `${response.matches} markets`}</span>
+          </div>
 
-      {!loading && !error && response ? (
-        <>
-          <p className="text-sm leading-relaxed text-zinc-400">
-            <span className="font-semibold text-white">
-              {response.cashFlowPositive} of {response.marketsConsidered}
-            </span>{' '}
-            markets cash-flow with {response.assumptions.down_payment_percent}% down at{' '}
-            {percent(response.assumptions.mortgage_rate_percent, 2)} (
-            {formatDate(response.assumptions.mortgageRateSource)}). Showing{' '}
-            {response.deals.length} of {response.matches} matches.
-          </p>
-
-          {response.deals.length === 0 ? (
-            <div className="rounded-[8px] border border-dashed border-white/20 p-8 text-center text-sm text-zinc-400">
-              No markets match. Try a higher max price, a larger down payment, or a
-              lower minimum return.
+          {loading || !response ? (
+            <div aria-busy="true" aria-label="Modelling every market">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <div key={index} aria-hidden="true" className="flex items-center gap-6 border-b border-ps-line px-5 py-4">
+                  <span className="h-2.5 w-6 animate-pulse bg-ps-track" />
+                  <span className="h-2.5 w-1/4 animate-pulse bg-ps-track" />
+                  <span className="ml-auto h-2.5 w-1/3 animate-pulse bg-ps-track" />
+                </div>
+              ))}
             </div>
           ) : (
-            <section className="thin-scrollbar max-w-full overflow-x-auto border border-white/10 bg-black">
-              <table className="min-w-[980px] text-left text-sm text-zinc-300">
-                <thead className="border-b border-white/10 text-xs uppercase tracking-wider text-zinc-500">
-                  <tr>
-                    <th className="px-3 py-3">#</th>
-                    <th className="px-3 py-3">Market</th>
-                    <th className="px-3 py-3">Price</th>
-                    <th className="px-3 py-3">Rent</th>
-                    <th className="px-3 py-3">Cash flow / mo</th>
-                    <th className="px-3 py-3">Cash-on-cash</th>
-                    <th className="px-3 py-3">Cap rate</th>
-                    <th className="px-3 py-3">Cash needed</th>
-                    <th className="px-3 py-3">Why</th>
-                    <th className="px-3 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {response.deals.map((deal, index) => (
-                    <DealRow key={deal.marketId} deal={deal} rank={index + 1} />
-                  ))}
-                </tbody>
-              </table>
-            </section>
+            <>
+              <p className="border-b border-ps-line px-5 py-4 text-[15px] leading-relaxed text-ps-ink-2">
+                <span className="font-semibold text-ps-ink">
+                  {response.cashFlowPositive} of {response.marketsConsidered}
+                </span>{' '}
+                markets cash-flow with {response.assumptions.down_payment_percent}% down at{' '}
+                <span className="ps-mono">{fmtPct(response.assumptions.mortgage_rate_percent, 2)}</span> (
+                {response.assumptions.mortgageRateSource.replace(/\d{4}-\d{2}-\d{2}/, (day) => fmtDay(day))}). Showing{' '}
+                {response.deals.length} of {response.matches} matches.
+              </p>
+              {response.deals.length === 0 ? (
+                <p className="px-5 py-10 text-center text-ps-ink-2">
+                  No markets match. Try a higher max price, a larger down payment, or a lower minimum return.
+                </p>
+              ) : (
+                <div className="thin-scrollbar relative overflow-x-auto">
+                  <table className="w-full min-w-[1040px] border-collapse text-[15px]">
+                    <thead>
+                      <tr className="ps-mono border-b border-ps-ink text-left text-[11px] uppercase tracking-[0.1em] text-ps-muted">
+                        <th scope="col" className="w-14 px-5 py-3 font-medium">Rank</th>
+                        <th scope="col" className="px-3 py-3 font-medium">Market</th>
+                        <th scope="col" className="px-3 py-3 text-right font-medium">Home price</th>
+                        <th scope="col" className="px-3 py-3 text-right font-medium">Rent</th>
+                        <th scope="col" className="px-3 py-3 text-right font-medium">Cash flow / mo</th>
+                        <th scope="col" className="px-3 py-3 text-right font-medium">Cap rate</th>
+                        <th scope="col" className="px-3 py-3 text-right font-medium">Cash-on-cash</th>
+                        <th scope="col" className="px-3 py-3 font-medium">Why</th>
+                        <th scope="col" className="px-5 py-3">
+                          <span className="ps-sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {response.deals.map((deal, index) => (
+                        <DealRow key={deal.marketId} deal={deal} rank={index + 1} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="border-t border-ps-line px-5 py-4 text-[13px] leading-relaxed text-ps-muted">
+                Positive cash flow is green; negative is red. Assumptions: a 30-year fixed loan; insurance{' '}
+                {response.assumptions.insurance_percent}% of price per year; maintenance {response.assumptions.maintenance_percent}% of
+                rent. Rental vacancy and property tax are each city’s own Census ACS figures; an asterisk (*) marks a national
+                default where a city lacks data. Typical rent covers all rentals, including apartments, so a house may rent for
+                more. Cash needed is the down payment only (no closing costs). A screen for further research, not investment advice.
+              </p>
+            </>
           )}
-
-          <p className="text-xs leading-relaxed text-zinc-600">
-            Assumptions: 30-year fixed loan; insurance{' '}
-            {response.assumptions.insurance_percent}% of price per year; maintenance{' '}
-            {response.assumptions.maintenance_percent}% of rent. Rental vacancy and
-            property tax are each city's own Census ACS figures; an asterisk (*)
-            marks a national default where a city lacks data. Typical rent covers all
-            rentals, including apartments, so a house may rent for more. Cash needed is
-            the down payment only (no closing costs). A screen for further research,
-            not investment advice.
-          </p>
-        </>
+        </section>
       ) : null}
     </div>
   )
 }
 
-const DealRow = ({ deal, rank }: { deal: Deal; rank: number }) => {
+function DealRow({ deal, rank }: { deal: Deal; rank: number }) {
   const { inputs, results } = deal
-  const estimated = (key: 'vacancyPercent' | 'propertyTaxRate') =>
-    deal.estimatedInputs.includes(key) ? '*' : ''
+  const estimated = (key: 'vacancyPercent' | 'propertyTaxRate') => (deal.estimatedInputs.includes(key) ? '*' : '')
 
   return (
-    <tr className="align-top">
-      <td className="px-3 py-3 font-mono text-xs text-zinc-600">{rank}</td>
-      <td className="px-3 py-3">
-        <Link to={`/market/${deal.marketId}`} className="font-medium text-white hover:underline">
+    <tr className="border-b border-ps-line align-top last:border-b-0">
+      <td className="ps-mono px-5 py-4 text-ps-muted">{String(rank).padStart(2, '0')}</td>
+      <td className="px-3 py-4">
+        <Link to={`/market/${deal.marketId}`} className="ps-focus font-semibold hover:underline">
           {deal.city}, {deal.state}
         </Link>
-        <p className="mt-1 text-xs text-zinc-600">
-          Vacancy {percent(inputs.vacancyPercent)}
-          {estimated('vacancyPercent')} · Tax {percent(inputs.propertyTaxRate, 2)}
+        <p className="ps-mono mt-1 text-xs text-ps-muted">
+          Vacancy {fmtPct(inputs.vacancyPercent)}
+          {estimated('vacancyPercent')} · Tax {fmtPct(inputs.propertyTaxRate, 2)}
           {estimated('propertyTaxRate')}
         </p>
       </td>
-      <td className="px-3 py-3 font-mono">{currency(inputs.purchasePrice)}</td>
-      <td className="px-3 py-3 font-mono">{currency(inputs.rentMonthly)}</td>
-      <td
-        className={[
-          'px-3 py-3 font-mono font-semibold',
-          results.monthlyCashFlow >= 0 ? 'text-emerald-400' : 'text-red-400',
-        ].join(' ')}
-      >
-        {signedCurrency(results.monthlyCashFlow)}
+      <td className="ps-mono px-3 py-4 text-right">{fmtUSD(inputs.purchasePrice)}</td>
+      <td className="ps-mono px-3 py-4 text-right">{fmtUSD(inputs.rentMonthly)}</td>
+      <td className={`ps-mono px-3 py-4 text-right font-semibold ${results.monthlyCashFlow >= 0 ? 'text-ps-pos' : 'text-ps-neg'}`}>
+        {signedUSD(results.monthlyCashFlow)}
       </td>
-      <td className="px-3 py-3 font-mono">{percent(results.cashOnCashReturn)}</td>
-      <td className="px-3 py-3 font-mono">{percent(results.capRate)}</td>
-      <td className="px-3 py-3 font-mono">{currency(results.downPayment)}</td>
-      <td className="px-3 py-3">
-        <div className="flex max-w-xs flex-wrap gap-1.5">
+      <td className="ps-mono px-3 py-4 text-right">{fmtPct(results.capRate)}</td>
+      <td className={`ps-mono px-3 py-4 text-right ${results.cashOnCashReturn < 0 ? 'text-ps-neg' : ''}`}>{fmtPct(results.cashOnCashReturn)}</td>
+      <td className="px-3 py-4">
+        <div className="flex max-w-[260px] flex-wrap gap-1.5">
           {deal.highlights.map((note) => (
             <span
               key={note.text}
-              className={[
-                'rounded-full border px-2 py-0.5 text-[11px]',
-                note.tone === 'positive'
-                  ? 'border-emerald-500/30 text-emerald-300'
-                  : 'border-amber-500/30 text-amber-300',
-              ].join(' ')}
+              className={`ps-mono border bg-ps-field px-2 py-0.5 text-[11px] ${note.tone === 'positive' ? 'border-ps-pos text-ps-pos' : 'border-ps-neg text-ps-neg'}`}
             >
               {note.text}
             </span>
           ))}
         </div>
       </td>
-      <td className="px-3 py-3">
+      <td className="whitespace-nowrap px-5 py-4 text-right">
         <Link
           to={calculatorLink(
             {
@@ -338,9 +296,9 @@ const DealRow = ({ deal, rank }: { deal: Deal; rank: number }) => {
             },
             `${deal.city}, ${deal.state}`,
           )}
-          className="whitespace-nowrap text-xs font-medium text-zinc-300 underline underline-offset-2 hover:text-white"
+          className="ps-focus text-sm font-medium underline underline-offset-4"
         >
-          Open in calculator
+          Open in calculator →
         </Link>
       </td>
     </tr>

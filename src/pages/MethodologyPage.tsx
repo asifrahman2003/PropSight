@@ -1,192 +1,219 @@
-import { Calculator, Gauge, LineChart, Search, Target, TrendingUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { SectionHeading } from '../components/shared/SectionHeading'
+import { Link } from 'react-router-dom'
+import { DocPage, Formula, Note } from '../components/ui/DocPage'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { fmtPct } from '../lib/format'
 import { marketsApi } from '../services/marketsApi'
 import type { BacktestSummary } from '../types/market'
-import { percent } from '../utils/formatters'
-
-const methodologySections = [
-  {
-    title: 'Market Search',
-    icon: Search,
-    body: 'Search ranks markets by matches across city, state, metro, county, ZIP samples, and combined city-state labels.',
-    bullets: [
-      'Exact and partial city matches receive the strongest weight.',
-      'Metro, county, and ZIP matches help broader searches find nearby markets.',
-      'The API returns matched fields so the command palette can explain why a result appeared.',
-    ],
-  },
-  {
-    title: 'Yield Signal',
-    icon: TrendingUp,
-    body: 'Rent-to-price ratio estimates annualized rent as a share of home value.',
-    bullets: [
-      'Formula: typical monthly rent times 12 divided by typical home value.',
-      'Higher values can indicate stronger gross rental yield potential.',
-      'This is not the same as net cap rate because it does not include expenses.',
-    ],
-  },
-  {
-    title: 'Rent Burden & Rental Vacancy',
-    icon: Gauge,
-    body: 'Both come from the U.S. Census American Community Survey (ACS) 5-year estimates for each city.',
-    bullets: [
-      'Rent burden: median gross rent as a percentage of renter household income (Census table B25071). Above 30% is considered rent-burdened.',
-      'Rental vacancy: vacant units for rent divided by renter-occupied, for-rent, and rented-but-unoccupied units.',
-      'ACS values describe a five-year window, so they are shown as a current snapshot rather than a monthly trend.',
-    ],
-  },
-  {
-    title: 'Deal Finder',
-    icon: Target,
-    body: 'Each city is modeled as buying its typical home (Zillow ZHVI) and renting it at the typical rent (Zillow ZORI) with a 30-year fixed loan, using the same formulas as the investment calculator.',
-    bullets: [
-      "Mortgage rate: the latest Freddie Mac 30-year average unless you enter your own.",
-      "Vacancy and property tax are the city's own Census ACS rental vacancy rate and effective tax rate (median taxes paid / median home value); a national default is used and flagged only when a city lacks data.",
-      'Insurance is 0.5% of price per year and maintenance 8% of rent; cash needed is the down payment only, without closing costs.',
-      'Typical rent covers all rentals, including apartments, so a house may rent for more. Treat results as a screen, not an appraisal.',
-    ],
-  },
-  {
-    title: 'Forecast Baseline',
-    icon: LineChart,
-    body: 'The forecast is intentionally simple: the average of the last three monthly changes, carried forward at full strength for home values and half strength for rents.',
-    bullets: [
-      'Half strength for rents was chosen by backtesting on 2019-2023 data, where the full-strength trend overshot because rents turn with the seasons; it was then checked on 2024-2026 data the choice never saw.',
-      'Rental vacancy and rent burden stay at their current Census values.',
-      'Every forecast is measured against a naive "no change" forecast; the results are below.',
-    ],
-  },
-  {
-    title: 'Investment Calculator',
-    icon: Calculator,
-    body: 'The calculator estimates property-level cash flow from common investor assumptions.',
-    bullets: [
-      'Monthly cash flow subtracts debt service, taxes, insurance, vacancy, and maintenance from rent.',
-      'Cap rate estimates annual net operating income divided by purchase price.',
-      'Cash-on-cash return estimates annual pre-tax cash flow divided by cash invested.',
-    ],
-  },
-]
-
-export const MethodologyPage = () => {
-  return (
-    <div className="space-y-8">
-      <SectionHeading
-        eyebrow="Methodology"
-        title="Readable formulas, directional signals, and auditable assumptions"
-        description="PropSight is designed to make housing-market analysis understandable before it gets sophisticated."
-      />
-
-      <section className="grid border-t border-l border-white/10 md:grid-cols-2">
-        {methodologySections.map(({ title, icon: Icon, body, bullets }) => (
-          <article key={title} className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
-            <Icon className="h-5 w-5 text-zinc-500" />
-            <h2 className="mt-5 font-heading text-2xl font-semibold text-white">
-              {title}
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-500">{body}</p>
-            <div className="mt-5 space-y-3">
-              {bullets.map((bullet) => (
-                <p
-                  key={bullet}
-                  className="border-l border-white/10 pl-4 text-sm leading-relaxed text-zinc-400"
-                >
-                  {bullet}
-                </p>
-              ))}
-            </div>
-          </article>
-        ))}
-      </section>
-
-      <ForecastAccuracy />
-
-      <section className="border border-white/10 bg-black p-5 sm:p-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-          Interpretation Rule
-        </p>
-        <p className="mt-3 max-w-4xl text-sm leading-relaxed text-zinc-500">
-          PropSight labels are meant to accelerate comparison, not replace due
-          diligence. Strong yield, fast appreciation, or low vacancy can still be
-          offset by taxes, insurance, financing costs, repairs, regulation,
-          neighborhood-level risk, or poor property selection.
-        </p>
-      </section>
-    </div>
-  )
-}
 
 const METRIC_LABELS = { homeValue: 'Home value', rent: 'Rent' } as const
 
-const ForecastAccuracy = () => {
+export const MethodologyPage = () => {
+  useDocumentTitle('Methodology')
   const [backtest, setBacktest] = useState<BacktestSummary | null>(null)
 
   useEffect(() => {
     let cancelled = false
-
     marketsApi
       .getForecastAccuracy()
       .then((result) => {
         if (!cancelled) setBacktest(result)
       })
-      // No backtest yet, or offline: the section simply stays hidden.
+      // No backtest yet, or offline: the accuracy section says so.
       .catch(() => undefined)
-
     return () => {
       cancelled = true
     }
   }, [])
 
-  if (!backtest) return null
+  return (
+    <DocPage
+      eyebrow="Resources · DOC-02"
+      title="Methodology"
+      lede="Readable formulas, directional signals and auditable assumptions. PropSight makes housing-market analysis understandable before it gets sophisticated."
+      sections={[
+        {
+          id: 'search',
+          title: 'Market search',
+          content: (
+            <>
+              <p>Search ranks markets by matches across city, state, metro, county and ZIP samples. “Austin, TX” and “Austin TX” match the same way.</p>
+              <ul>
+                <li>Exact and partial city matches carry the most weight.</li>
+                <li>Metro and county matches help broader searches find nearby markets.</li>
+                <li>Results with equal scores are ordered by population.</li>
+              </ul>
+            </>
+          ),
+        },
+        {
+          id: 'yield',
+          title: 'Yield signal',
+          content: (
+            <>
+              <p>The rent-to-price ratio estimates a year of rent as a share of the home’s value: a quick gross-yield screen.</p>
+              <Formula label="Rent-to-price" formula="typical monthly rent × 12 ÷ typical home value" example="$2,272 × 12 ÷ $336,918 = 8.1% (Chicago)" />
+              <p>Higher values can mean stronger rental income for the price. It is not a cap rate: it leaves out taxes, insurance, vacancy and upkeep, which the calculator and Deal Finder include.</p>
+            </>
+          ),
+        },
+        {
+          id: 'pressure',
+          title: 'Rent burden & rental vacancy',
+          content: (
+            <>
+              <p>Both come from the U.S. Census American Community Survey (ACS).</p>
+              <ul>
+                <li>
+                  <strong>Rent burden:</strong> median gross rent as a share of renter household income (table B25071). Above 30% is
+                  considered rent-burdened.
+                </li>
+                <li>
+                  <strong>Rental vacancy:</strong> homes vacant and for rent, divided by all rental homes (occupied, for rent, or rented
+                  but not yet occupied).
+                </li>
+                <li>
+                  <strong>Which survey:</strong> rent burden and property tax use the latest 1-year survey where it covers the city
+                  (populations of 65,000+), else the 5-year survey. Vacancy uses the 5-year survey for every city, so all cities are
+                  compared on the same basis.
+                </li>
+              </ul>
+              <Note>Each figure on a market page shows its source and the survey year or years it describes.</Note>
+            </>
+          ),
+        },
+        {
+          id: 'deals',
+          title: 'Deal finder',
+          content: (
+            <>
+              <p>
+                Each city is modelled as buying its typical home (Zillow ZHVI) and renting it at the typical rent (Zillow ZORI) on a
+                30-year fixed loan, with the same formulas as the investment calculator.
+              </p>
+              <ul>
+                <li>Mortgage rate: the latest Freddie Mac 30-year average, unless you enter your own.</li>
+                <li>
+                  Vacancy and property tax: the city’s own Census rental vacancy and effective tax rate (median taxes paid ÷ median home
+                  value). A national default is used, and flagged with an asterisk, only where a city lacks data.
+                </li>
+                <li>Insurance is 0.5% of price per year and maintenance 8% of rent. Cash needed is the down payment only.</li>
+                <li>Typical rent covers all rentals, apartments included, so a house may rent for more. Treat results as a screen.</li>
+              </ul>
+            </>
+          ),
+        },
+        {
+          id: 'calculator',
+          title: 'Investment calculator',
+          content: (
+            <>
+              <Formula
+                label="Monthly cash flow"
+                formula="rent × (1 − vacancy − maintenance) − tax ÷ 12 − insurance ÷ 12 − mortgage payment"
+              />
+              <Formula label="Cap rate" formula="annual net operating income ÷ purchase price" />
+              <Formula label="Cash-on-cash return" formula="annual cash flow ÷ down payment" />
+              <Formula label="Break-even rent" formula="(mortgage + tax ÷ 12 + insurance ÷ 12) ÷ (1 − vacancy − maintenance)" />
+              <p>Estimates before income tax, closing costs and appreciation.</p>
+            </>
+          ),
+        },
+        {
+          id: 'forecast',
+          title: 'Forecast baseline',
+          content: (
+            <>
+              <p>
+                The forecast is deliberately simple: the average of the last three monthly changes, carried forward at full strength for
+                home values and half strength for rents.
+              </p>
+              <ul>
+                <li>
+                  Half strength for rents was chosen by backtesting on 2019–2023 data, where the full trend overshot because rents turn
+                  with the seasons. It was then checked on 2024–2026 data the choice never saw.
+                </li>
+                <li>Every forecast is measured against a naive “no change” forecast; the results follow.</li>
+              </ul>
+            </>
+          ),
+        },
+        {
+          id: 'accuracy',
+          title: 'Forecast accuracy',
+          content: backtest ? <AccuracyTable backtest={backtest} /> : <p>The accuracy table appears here once a backtest has run.</p>,
+        },
+        {
+          id: 'analyst',
+          title: 'AI analyst',
+          content: (
+            <>
+              <p>
+                <Link to="/ask">Ask PropSight</Link> uses Claude with a set of data tools: search and rank markets, read a market,
+                compare, run the Deal Finder or a scenario, check the forecast and its accuracy, the mortgage rate and data freshness.
+              </p>
+              <ul>
+                <li>Every number in an answer must come from a tool result, cited with its source and date.</li>
+                <li>Each lookup is shown as it runs, so you can see where a figure came from.</li>
+                <li>An answer may use at most 12 lookups; then the analyst must answer with what it has.</li>
+              </ul>
+            </>
+          ),
+        },
+        {
+          id: 'interpretation',
+          title: 'Interpretation rule',
+          content: (
+            <Note>
+              PropSight’s signals speed up comparison; they don’t replace due diligence. Strong yield, fast appreciation or low vacancy
+              can still be offset by taxes, insurance, financing costs, repairs, regulation, neighbourhood risk or the property itself.
+            </Note>
+          ),
+        },
+      ]}
+    />
+  )
+}
 
-  const share = (value: number | null) => (value == null ? '-' : `${Math.round(value * 100)}%`)
-  const error = (value: number | null) => (value == null ? '-' : percent(value, 2))
+function AccuracyTable({ backtest }: { backtest: BacktestSummary }) {
+  const share = (value: number | null) => (value == null ? 'n/a' : `${Math.round(value * 100)}%`)
+  const error = (value: number | null) => (value == null ? 'n/a' : fmtPct(value, 2))
+  const since = backtest.outOfSampleStart.slice(0, 4)
 
   return (
-    <section className="border border-white/10 bg-black p-5 sm:p-6">
-      <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-        Forecast Accuracy
+    <>
+      <p>
+        For each of {backtest.markets} markets and every month from {backtest.start} to {backtest.end}, the forecast was made from
+        only the data available at the time and compared with what Zillow later reported. Error is the average absolute percentage
+        miss (MAPE); lower is better. Forecasts from {backtest.outOfSampleStart} on were never used to choose the method, so they are
+        the fairest test.
       </p>
-      <h2 className="mt-2 font-heading text-2xl font-semibold text-white">
-        How far off the forecast has been
-      </h2>
-      <p className="mt-3 max-w-4xl text-sm leading-relaxed text-zinc-500">
-        For each of {backtest.markets} markets and every month from{' '}
-        {backtest.start} to {backtest.end}, the forecast was made from only the data
-        available at the time and compared with what Zillow later reported. Error is
-        the average absolute percentage miss; lower is better. Forecasts made from{' '}
-        {backtest.outOfSampleStart} on were never used to choose the method, so they
-        are the fairest test.
-      </p>
-
-      <div className="thin-scrollbar mt-5 max-w-full overflow-x-auto">
-        <table className="min-w-[720px] text-left text-sm text-zinc-300">
-          <thead className="border-b border-white/10 text-xs uppercase tracking-wider text-zinc-500">
+      <div className="thin-scrollbar mb-4 max-w-full overflow-x-auto border border-ps-ink">
+        <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+          <thead className="ps-mono bg-ps-ink text-[11px] uppercase tracking-[0.08em] text-ps-dark-text">
             <tr>
-              <th className="px-3 py-3">Forecast</th>
-              <th className="px-3 py-3">Error</th>
-              <th className="px-3 py-3">"No change" error</th>
-              <th className="px-3 py-3">Closer than "no change"</th>
-              <th className="px-3 py-3">Error since {backtest.outOfSampleStart.slice(0, 4)}</th>
-              <th className="px-3 py-3">"No change" since {backtest.outOfSampleStart.slice(0, 4)}</th>
+              <th className="px-3 py-2.5 font-medium">Forecast</th>
+              <th className="px-3 py-2.5 font-medium">Error</th>
+              <th className="px-3 py-2.5 font-medium">“No change”</th>
+              <th className="px-3 py-2.5 font-medium">Beats “no change”</th>
+              <th className="px-3 py-2.5 font-medium">Error since {since}</th>
+              <th className="px-3 py-2.5 font-medium">“No change” since {since}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/10 font-mono">
+          <tbody className="ps-mono">
             {(['homeValue', 'rent'] as const).flatMap((metric) =>
               (['1', '2', '3'] as const).map((horizon) => {
                 const { all, outOfSample } = backtest.metrics[metric][horizon]
-
                 return (
-                  <tr key={`${metric}-${horizon}`}>
-                    <td className="px-3 py-2.5 font-sans text-white">
+                  <tr key={`${metric}-${horizon}`} className="border-b border-ps-line last:border-b-0">
+                    <td className="ps-sans px-3 py-2.5 text-ps-ink">
                       {METRIC_LABELS[metric]}, {horizon} month{horizon === '1' ? '' : 's'} ahead
                     </td>
-                    <td className="px-3 py-2.5">{error(all.mape)}</td>
-                    <td className="px-3 py-2.5 text-zinc-500">{error(all.naiveMape)}</td>
+                    <td className="px-3 py-2.5 text-ps-ink">{error(all.mape)}</td>
+                    <td className="px-3 py-2.5">{error(all.naiveMape)}</td>
                     <td className="px-3 py-2.5">{share(all.beatsNaiveShare)}</td>
-                    <td className="px-3 py-2.5">{error(outOfSample.mape)}</td>
-                    <td className="px-3 py-2.5 text-zinc-500">{error(outOfSample.naiveMape)}</td>
+                    <td className="px-3 py-2.5 text-ps-ink">{error(outOfSample.mape)}</td>
+                    <td className="px-3 py-2.5">{error(outOfSample.naiveMape)}</td>
                   </tr>
                 )
               }),
@@ -194,14 +221,12 @@ const ForecastAccuracy = () => {
           </tbody>
         </table>
       </div>
-
-      <p className="mt-4 max-w-4xl text-xs leading-relaxed text-zinc-600">
-        Based on {backtest.metrics.homeValue['3'].all.cases.toLocaleString()} home-value
-        and {backtest.metrics.rent['3'].all.cases.toLocaleString()} rent forecasts at 3
-        months. Since 2024, rents have been about as well predicted by assuming no
-        change; a seasonal method looked better on recent data but was not adopted,
-        because it was not the best on the data used to choose.
+      <p className="text-[15px]">
+        Based on {backtest.metrics.homeValue['3'].all.cases.toLocaleString()} home-value and{' '}
+        {backtest.metrics.rent['3'].all.cases.toLocaleString()} rent forecasts at 3 months. Since 2024, rents have been about as well
+        predicted by assuming no change; a seasonal method looked better on recent data but was not adopted, because it was not the best
+        on the data used to choose.
       </p>
-    </section>
+    </>
   )
 }

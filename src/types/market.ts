@@ -180,3 +180,19 @@ export type MortgageRateHistory = {
   mortgageRate30: HistoryPoint[]
   source: string
 }
+
+/** GET /overview: headline figures for the home page. */
+export type MarketOverview = {
+  markets: number
+  observations: number
+  medians: { homeValue: number; homeGrowthYoY: number; rent: number; rentGrowthYoY: number; rentToPrice: number }
+  cashFlowPositive: number
+  dealAssumptions: { downPaymentPercent: number; mortgageRatePercent: number }
+  rentToPriceDistribution: { label: string; count: number }[]
+  forecastAccuracy: {
+    since: string
+    metrics: Record<'homeValue' | 'rent', { mape: number | null; naiveMape: number | null }>
+  } | null
+  dataMonth: string | null
+  lastRefresh: string | null
+}

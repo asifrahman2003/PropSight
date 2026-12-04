@@ -88,8 +88,8 @@ const RegisterPage = lazy(() =>
   })),
 )
 
-const withSuspense = (element: ReactNode) => (
-  <Suspense fallback={<PageLoader />}>{element}</Suspense>
+const withSuspense = (element: ReactNode, padded = false) => (
+  <Suspense fallback={<PageLoader padded={padded} />}>{element}</Suspense>
 )
 
 const router = createBrowserRouter([
@@ -100,7 +100,8 @@ const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: withSuspense(<LandingPage />),
+        handle: { fullBleed: true },
+        element: withSuspense(<LandingPage />, true),
       },
       {
         path: 'explore',
@@ -151,18 +152,21 @@ const router = createBrowserRouter([
         element: withSuspense(<TermsOfServicePage />),
       },
       {
-        path: 'login',
-        element: withSuspense(<LoginPage />),
-      },
-      {
-        path: 'register',
-        element: withSuspense(<RegisterPage />),
-      },
-      {
         path: '*',
         element: withSuspense(<NotFoundPage />),
       },
     ],
+  },
+  // Sign in and register are split-screen pages with their own header.
+  {
+    path: '/login',
+    errorElement: <RouteError />,
+    element: withSuspense(<LoginPage />, true),
+  },
+  {
+    path: '/register',
+    errorElement: <RouteError />,
+    element: withSuspense(<RegisterPage />, true),
   },
 ])
 

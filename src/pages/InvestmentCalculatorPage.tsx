@@ -1,19 +1,24 @@
+import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { AnimatedMetricValue } from '../components/shared/AnimatedMetricValue'
-import { SectionHeading } from '../components/shared/SectionHeading'
-import { indicatorsApi, type EconomicIndicator } from '../services/indicatorsApi'
-import { CALCULATOR_PARAMS } from '../utils/calculatorLink'
-import { currency, percent } from '../utils/formatters'
-import {
-  calculateInvestment,
-  type InvestmentInputs,
-} from '../utils/investment'
+import { CalculatorResults, CalculatorResultsSkeleton } from '../components/calculator/CalculatorResults'
+import { Button, Field, FieldSection, PageHeader } from '../components/ui/primitives'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { useSiteStats } from '../hooks/useSiteStats'
+import { fmtDay, fmtUSD } from '../lib/format'
+import { scenarioStore } from '../lib/scenarios'
+import { marketsApi } from '../services/marketsApi'
+import type { MarketData } from '../types/market'
+import { CALCULATOR_PARAMS, calculatorLink } from '../utils/calculatorLink'
+import { calculateInvestment, type InvestmentInputs } from '../utils/investment'
 
-const initialInputs: InvestmentInputs = {
+/** Used when the API is offline; otherwise the rate is today's average. */
+const FALLBACK_RATE = 6.5
+
+const DEFAULTS: InvestmentInputs = {
   purchasePrice: 420000,
   downPaymentPercent: 20,
-  mortgageRatePercent: 6.5,
+  mortgageRatePercent: FALLBACK_RATE,
   propertyTaxAnnual: 4200,
   insuranceAnnual: 1600,
   expectedRentMonthly: 2300,
@@ -21,290 +26,270 @@ const initialInputs: InvestmentInputs = {
   vacancyPercent: 5,
 }
 
-type FieldDef = {
-  key: keyof InvestmentInputs
-  label: string
-  prefix?: string
-  suffix?: string
-}
+type Key = keyof InvestmentInputs
+type Drafts = Record<Key, string>
 
-const fieldGroups: Array<{ label: string; fields: FieldDef[] }> = [
-  {
-    label: 'Property',
-    fields: [
-      { key: 'purchasePrice', label: 'Purchase Price', prefix: '$' },
-      { key: 'downPaymentPercent', label: 'Down Payment', suffix: '%' },
-    ],
-  },
-  {
-    label: 'Financing',
-    fields: [
-      { key: 'mortgageRatePercent', label: 'Mortgage Rate', suffix: '% / yr' },
-    ],
-  },
-  {
-    label: 'Income',
-    fields: [
-      { key: 'expectedRentMonthly', label: 'Monthly Rent', prefix: '$', suffix: '/ mo' },
-    ],
-  },
-  {
-    label: 'Expenses',
-    fields: [
-      { key: 'propertyTaxAnnual', label: 'Property Tax', prefix: '$', suffix: '/ yr' },
-      { key: 'insuranceAnnual', label: 'Insurance', prefix: '$', suffix: '/ yr' },
-      { key: 'maintenancePercent', label: 'Maintenance Reserve', suffix: '% rent' },
-      { key: 'vacancyPercent', label: 'Vacancy Rate', suffix: '% rent' },
-    ],
-  },
-]
+const toDrafts = (inputs: InvestmentInputs): Drafts =>
+  Object.fromEntries(Object.entries(inputs).map(([key, value]) => [key, String(value)])) as Drafts
 
-const resultCards = [
-  {
-    key: 'monthlyCashFlow' as const,
-    label: 'Monthly Cash Flow',
-    note: 'NOI minus mortgage payment',
-    format: currency,
-  },
-  {
-    key: 'capRate' as const,
-    label: 'Cap Rate',
-    note: 'Annual NOI / purchase price',
-    format: percent,
-  },
-  {
-    key: 'grossRentMultiplier' as const,
-    label: 'Gross Rent Multiplier',
-    note: 'Purchase price / annual rent',
-    format: (v: number) => v.toFixed(2) + '×',
-  },
-  {
-    key: 'cashOnCashReturn' as const,
-    label: 'Cash-on-Cash Return',
-    note: 'Annual cash flow / down payment',
-    format: percent,
-  },
-  {
-    key: 'monthlyMortgagePayment' as const,
-    label: 'Monthly Mortgage',
-    note: 'Principal + interest',
-    format: currency,
-  },
-  {
-    key: 'monthlyNOI' as const,
-    label: 'Monthly NOI',
-    note: 'Rent minus operating expenses',
-    format: currency,
-  },
-]
-
-// Start from values in the link (from the Deal Finder or a market page).
-const inputsFromParams = (params: URLSearchParams): InvestmentInputs => {
-  const inputs = { ...initialInputs }
+/** Start from values in the link (from the Deal Finder or a market page). */
+const draftsFromParams = (params: URLSearchParams): Drafts => {
+  const drafts = toDrafts(DEFAULTS)
 
   for (const [key, param] of Object.entries(CALCULATOR_PARAMS)) {
     const value = Number(params.get(param))
-
-    if (params.has(param) && Number.isFinite(value) && value >= 0) {
-      inputs[key as keyof InvestmentInputs] = value
-    }
+    if (params.has(param) && Number.isFinite(value) && value >= 0) drafts[key as Key] = String(value)
   }
 
-  return inputs
+  return drafts
+}
+
+const num = (text: string) => {
+  const value = Number(text.replace(/[$,\s]/g, ''))
+  return Number.isFinite(value) && value >= 0 ? value : 0
 }
 
 export const InvestmentCalculatorPage = () => {
+  useDocumentTitle('Investment calculator')
   const [searchParams] = useSearchParams()
-  const prefilledFrom = searchParams.get('from')
-  const [inputs, setInputs] = useState<InvestmentInputs>(() =>
-    inputsFromParams(searchParams),
-  )
-  const [marketRate, setMarketRate] = useState<EconomicIndicator | null>(null)
+  const stats = useSiteStats()
+  const [drafts, setDrafts] = useState<Drafts>(() => draftsFromParams(searchParams))
+  const [termYears, setTermYears] = useState('30')
+  const [source, setSource] = useState<string | null>(() => searchParams.get('from'))
   // A rate in the link counts as the user's own; don't replace it.
-  const [rateEdited, setRateEdited] = useState(() =>
-    searchParams.has(CALCULATOR_PARAMS.mortgageRatePercent),
-  )
+  const [rateEdited, setRateEdited] = useState(() => searchParams.has(CALCULATOR_PARAMS.mortgageRatePercent))
+  const [copied, setCopied] = useState(false)
+  const [savedNote, setSavedNote] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
+  // Today's rate replaces the default until the user types their own. Results
+  // wait for it, so the numbers don't jump after the page loads.
+  const rateReady = rateEdited || stats.loaded
+  const liveRate = !rateEdited && stats.mortgageRate != null ? stats.mortgageRate : null
+  const inputs: InvestmentInputs = {
+    ...(Object.fromEntries(Object.entries(drafts).map(([key, text]) => [key, num(text)])) as InvestmentInputs),
+    ...(liveRate != null ? { mortgageRatePercent: liveRate } : {}),
+  }
+  const term = Math.min(40, Math.max(1, num(termYears) || 30))
+  const outputs = calculateInvestment(inputs, term)
+  const downPayment = (inputs.purchasePrice * inputs.downPaymentPercent) / 100
 
-    indicatorsApi
-      .getIndicators()
-      .then(({ indicators }) => {
-        if (!cancelled && indicators.mortgageRate30) {
-          setMarketRate(indicators.mortgageRate30)
-        }
-      })
-      // Without live data the static default rate stays in place.
-      .catch(() => undefined)
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  // Start from today's average rate until the user types their own.
-  const effectiveInputs =
-    marketRate && !rateEdited
-      ? { ...inputs, mortgageRatePercent: marketRate.value }
-      : inputs
-  const outputs = calculateInvestment(effectiveInputs)
-
-  const downPaymentAmount =
-    (effectiveInputs.purchasePrice * effectiveInputs.downPaymentPercent) / 100
-  const loanAmount = effectiveInputs.purchasePrice - downPaymentAmount
-  const isPositive = outputs.monthlyCashFlow >= 0
-
-  const updateField = (key: keyof InvestmentInputs, value: string) => {
-    const n = Number(value)
+  const update = (key: Key) => (value: string) => {
     if (key === 'mortgageRatePercent') setRateEdited(true)
-    setInputs((s) => ({ ...s, [key]: Number.isFinite(n) ? n : 0 }))
+    setDrafts((current) => ({ ...current, [key]: value }))
   }
 
+  const loadMarket = (market: MarketData) => {
+    const hasTax = Boolean(market.dataCoverage?.propertyTax && market.propertyTaxRate)
+    setDrafts((current) => ({
+      ...current,
+      purchasePrice: String(Math.round(market.metrics.typicalHomeValue)),
+      expectedRentMonthly: String(Math.round(market.metrics.typicalRent)),
+      ...(hasTax
+        ? { propertyTaxAnnual: String(Math.round((market.metrics.typicalHomeValue * (market.propertyTaxRate ?? 0)) / 100)) }
+        : {}),
+      ...(market.dataCoverage?.vacancyRate !== false ? { vacancyPercent: String(market.metrics.vacancyRate) } : {}),
+    }))
+    setSource(`${market.city}, ${market.state}`)
+  }
+
+  const reset = () => {
+    setDrafts(toDrafts(DEFAULTS))
+    setTermYears('30')
+    setRateEdited(false)
+    setSource(null)
+  }
+
+  const shareScenario = async () => {
+    const path = calculatorLink(inputs, source ?? undefined)
+    await navigator.clipboard.writeText(`${window.location.origin}${path}`)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  const saveScenario = () => {
+    scenarioStore.save({ label: source, inputs, loanTermYears: term })
+    setSavedNote(true)
+    setTimeout(() => setSavedNote(false), 2500)
+  }
+
+  const rateField = drafts.mortgageRatePercent
+  const rateHelper =
+    liveRate != null && stats.rateObservedAt
+      ? `Today’s 30-yr average · PMMS, week of ${fmtDay(stats.rateObservedAt)}`
+      : rateEdited
+        ? 'Your rate'
+        : 'Default rate (live average unavailable)'
+
   return (
-    <div className="space-y-7">
-      <SectionHeading
-        eyebrow="Investment Calculator"
-        title="Model monthly cash flow and returns"
-        description="Enter property assumptions to estimate cash flow, cap rate, gross rent multiplier, and cash-on-cash return."
+    <div className="flex flex-col gap-7">
+      <PageHeader
+        eyebrow="Investment calculator"
+        title="Model cash flow and returns."
+        lede="Enter property assumptions to estimate cash flow, cap rate, gross rent multiplier and cash-on-cash return."
       />
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {/* ── Inputs ── */}
-        <div className="min-w-0 border border-white/10">
-          {/* Derived summary row */}
-          <div className="grid grid-cols-2 border-b border-white/10 bg-zinc-950 text-xs sm:grid-cols-3">
-            {[
-              ['Purchase Price', currency(effectiveInputs.purchasePrice)],
-              ['Down Payment', currency(downPaymentAmount)],
-              ['Loan Amount', currency(loanAmount)],
-            ].map(([label, val]) => (
-              <div
-                key={label}
-                className="border-r border-b border-white/10 px-3 py-3 last:col-span-2 last:border-b-0 last:border-r-0 sm:border-b-0 sm:px-4 sm:last:col-span-1"
-              >
-                <p className="text-zinc-600">{label}</p>
-                <p className="mt-0.5 font-mono font-medium text-zinc-300">{val}</p>
-              </div>
-            ))}
+      <div className="flex flex-wrap items-start gap-6">
+        {/* Inputs */}
+        <form className="min-w-0 flex-[1_1_520px] border border-ps-ink bg-ps-surface" onSubmit={(event) => event.preventDefault()}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ps-ink px-5 py-3.5">
+            <MarketLoader onPick={loadMarket} />
+            <Button size="sm" variant="ghost" onClick={reset}>
+              Reset
+            </Button>
           </div>
+          {source ? (
+            <p className="border-b border-ps-line bg-ps-field px-5 py-3 text-sm text-ps-ink-2">
+              Started from typical values for <span className="font-semibold text-ps-ink">{source}</span>. Edit any field.
+            </p>
+          ) : null}
 
-          {/* Field groups */}
-          {fieldGroups.map((group) => (
-            <div key={group.label}>
-              <div className="border-b border-white/10 bg-zinc-950 px-4 py-2">
-                <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-                  {group.label}
-                </p>
-              </div>
-              <div className="grid gap-px bg-white/5 sm:grid-cols-2">
-                {group.fields.map(({ key, label, prefix, suffix }) => (
-                  <div key={key} className="bg-black px-4 py-3">
-                    <label className="block text-xs text-zinc-500">{label}</label>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      {prefix ? (
-                        <span className="shrink-0 font-mono text-sm text-zinc-500">{prefix}</span>
-                      ) : null}
-                      <input
-                        type="number"
-                        value={effectiveInputs[key]}
-                        onChange={(e) => updateField(key, e.target.value)}
-                        className="w-full bg-transparent font-mono text-sm text-white outline-none placeholder:text-zinc-700 focus:outline-none"
-                      />
-                      {suffix ? (
-                        <span className="shrink-0 font-mono text-xs text-zinc-600">{suffix}</span>
-                      ) : null}
-                    </div>
-                    <div className="mt-1.5 h-px w-full bg-white/8 transition focus-within:bg-white/25" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+          <FieldSection n="01" title="Property">
+            <Field id="price" label="Purchase price" prefix="$" value={drafts.purchasePrice} onChange={update('purchasePrice')} />
+            <Field
+              id="down"
+              label="Down payment"
+              suffix="%"
+              value={drafts.downPaymentPercent}
+              onChange={update('downPaymentPercent')}
+              helper={`= ${fmtUSD(downPayment)} · loan ${fmtUSD(inputs.purchasePrice - downPayment)}`}
+            />
+          </FieldSection>
+          <FieldSection n="02" title="Financing">
+            <Field
+              id="rate"
+              label="Mortgage rate"
+              suffix="% / yr"
+              value={liveRate != null ? liveRate.toFixed(2) : rateField}
+              onChange={update('mortgageRatePercent')}
+              helper={rateHelper}
+            />
+            <Field id="term" label="Loan term" suffix="years" inputMode="numeric" value={termYears} onChange={setTermYears} helper="Fixed rate" />
+          </FieldSection>
+          <FieldSection n="03" title="Income">
+            <Field id="rent" label="Monthly rent" prefix="$" suffix="/ mo" value={drafts.expectedRentMonthly} onChange={update('expectedRentMonthly')} />
+            <Field id="vacancy" label="Vacancy rate" suffix="%" value={drafts.vacancyPercent} onChange={update('vacancyPercent')} />
+          </FieldSection>
+          <FieldSection n="04" title="Expenses" cols={3} last>
+            <Field id="tax" label="Property tax" prefix="$" suffix="/ yr" value={drafts.propertyTaxAnnual} onChange={update('propertyTaxAnnual')} />
+            <Field id="insurance" label="Insurance" prefix="$" suffix="/ yr" value={drafts.insuranceAnnual} onChange={update('insuranceAnnual')} />
+            <Field id="maintenance" label="Maintenance reserve" suffix="% rent" value={drafts.maintenancePercent} onChange={update('maintenancePercent')} />
+          </FieldSection>
+        </form>
 
-          {prefilledFrom ? (
-            <p className="border-t border-white/10 px-4 py-3 text-xs leading-relaxed text-zinc-500">
-              Prefilled with typical values for{' '}
-              <span className="font-medium text-zinc-300">{prefilledFrom}</span>.
-              Adjust anything to match a specific property.{' '}
-              <Link
-                to="/calculator"
-                // Same page, so state must be reset here, not by remounting.
-                onClick={() => {
-                  setInputs(initialInputs)
-                  setRateEdited(false)
-                }}
-                className="font-medium text-zinc-300 underline underline-offset-2 hover:text-white"
-              >
-                Start over
+        {/* Results */}
+        <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-3 lg:sticky lg:top-[120px]">
+          {rateReady ? (
+            <CalculatorResults
+              inputs={inputs}
+              outputs={outputs}
+              actions={
+                <>
+                  <Button variant="primary" size="lg" className="flex-1 border-0 border-r" onClick={saveScenario}>
+                    {savedNote ? 'Saved ✓' : 'Save scenario'}
+                  </Button>
+                  <Button variant="ghost" size="lg" className="flex-1 border-0 bg-ps-surface" onClick={() => void shareScenario()}>
+                    {copied ? 'Link copied' : 'Copy link'}
+                  </Button>
+                </>
+              }
+            />
+          ) : (
+            <CalculatorResultsSkeleton />
+          )}
+          {savedNote ? (
+            <p role="status" className="text-sm text-ps-ink-2">
+              Saved in this browser.{' '}
+              <Link to="/dashboard?tab=scenarios" className="ps-focus font-medium underline underline-offset-4">
+                See your scenarios
               </Link>
             </p>
           ) : null}
-
-          {marketRate ? (
-            <p className="border-t border-white/10 px-4 py-3 text-xs leading-relaxed text-zinc-500">
-              {rateEdited ? 'Latest' : 'Mortgage rate uses the latest'} 30-year fixed
-              average: {percent(marketRate.value, 2)} ({marketRate.source}, week of{' '}
-              {new Date(`${marketRate.observedAt}T00:00:00`).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-              ).{' '}
-              {rateEdited ? (
-                <button
-                  type="button"
-                  onClick={() => setRateEdited(false)}
-                  className="font-medium text-zinc-300 underline underline-offset-2 hover:text-white"
-                >
-                  Use this rate
-                </button>
-              ) : null}
-            </p>
-          ) : null}
-        </div>
-
-        {/* ── Results ── */}
-        <div className="min-w-0 flex flex-col gap-4">
-          {/* Cash flow status bar */}
-          <div
-            className={[
-                'border px-4 py-4 sm:px-5',
-              isPositive
-                ? 'border-emerald-500/20 bg-emerald-950/20'
-                : 'border-red-500/20 bg-red-950/15',
-            ].join(' ')}
+          <Link
+            to={`/deals?maxPrice=${Math.round(inputs.purchasePrice)}&downPaymentPercent=${inputs.downPaymentPercent}${
+              rateEdited ? `&mortgageRate=${inputs.mortgageRatePercent}` : ''
+            }`}
+            className="ps-focus w-fit text-sm font-medium underline underline-offset-4"
           >
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
-              Monthly Cash Flow
-            </p>
-            <p
-              className={[
-                'mt-1 break-words font-heading text-3xl font-semibold tracking-tight sm:text-4xl',
-                isPositive ? 'text-emerald-400' : 'text-red-400',
-              ].join(' ')}
-            >
-              <AnimatedMetricValue value={outputs.monthlyCashFlow} formatter={currency} />
-            </p>
-            <p className="mt-1 text-xs text-zinc-600">
-              {isPositive ? 'Positive cash flow — property covers its costs.' : 'Negative cash flow — costs exceed income.'}
-            </p>
-          </div>
-
-          {/* Metric grid */}
-          <div className="grid gap-px bg-white/8 sm:grid-cols-2">
-            {resultCards.slice(1).map(({ key, label, note, format }) => (
-              <div key={key} className="bg-black px-4 py-4">
-                <p className="text-xs uppercase tracking-wide text-zinc-600">{label}</p>
-                <p className="mt-2 font-heading text-2xl font-semibold text-white">
-                  <AnimatedMetricValue value={outputs[key]} formatter={format} />
-                </p>
-                <p className="mt-1 text-xs text-zinc-700">{note}</p>
-              </div>
-            ))}
-          </div>
+            Find cities that cash-flow at this price →
+          </Link>
+          <p className="text-[13px] text-ps-muted">
+            Estimates for research, not investment advice. A {term}-year fixed loan; no closing costs, appreciation or taxes on income.
+          </p>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Search a market and fill the form with its typical values. */
+function MarketLoader({ onPick }: { onPick: (market: MarketData) => void }) {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<MarketData[]>([])
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (query.trim().length < 2) return
+
+    let cancelled = false
+    const timer = setTimeout(() => {
+      marketsApi
+        .listMarkets(query.trim(), { limit: 6 })
+        .then(({ markets }) => {
+          if (!cancelled) setResults(markets)
+        })
+        .catch(() => undefined)
+    }, 200)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [query])
+
+  const shown = query.trim().length >= 2 ? results : []
+
+  return (
+    <div className="relative min-w-0 flex-[1_1_260px]">
+      <label className="flex h-10 items-center gap-2.5 border border-ps-line-strong bg-ps-field px-3 text-ps-muted focus-within:border-ps-ink">
+        <Search size={16} aria-hidden="true" />
+        <span className="ps-sr-only">Load a market’s typical values</span>
+        <input
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setOpen(true)
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          placeholder="Load a market’s typical values"
+          className="min-w-0 flex-1 bg-transparent text-sm text-ps-ink outline-none placeholder:text-ps-muted"
+        />
+      </label>
+      {open && shown.length ? (
+        <ul className="absolute left-0 right-0 top-full z-20 border border-t-0 border-ps-ink bg-ps-field">
+          {shown.map((market) => (
+            <li key={market.id}>
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onPick(market)
+                  setQuery('')
+                  setOpen(false)
+                }}
+                className="ps-focus flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-ps-surface"
+              >
+                <span className="font-medium">
+                  {market.city}, {market.state}
+                </span>
+                <span className="ps-mono text-xs text-ps-muted">
+                  {fmtUSD(market.metrics.typicalHomeValue)} · {fmtUSD(market.metrics.typicalRent)}/mo
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }

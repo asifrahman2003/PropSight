@@ -1,73 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Database, FileDown, Landmark, LineChart, MapPinned } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
-import { SectionHeading } from '../components/shared/SectionHeading'
-import {
-  dataSourcesApi,
-  type DataSourceStatus,
-  type PipelineRun,
-} from '../services/dataSourcesApi'
-import { compactNumber } from '../utils/formatters'
-
-const baseSourceCards = [
-  {
-    title: 'Current Catalog',
-    status: 'Active',
-    icon: Database,
-    body: 'The active catalog combines public housing histories with official place geography and population estimates.',
-    details: ['Zillow city histories', 'Census place geography', '2025 population estimates'],
-  },
-  {
-    title: 'Zillow Research',
-    status: 'Ingestion ready',
-    icon: FileDown,
-    body: 'City home values and rents (ZHVI, ZORI) plus metro market speed: days to pending, price cuts, and sale-to-list. Each city shows its metro\'s market speed.',
-    details: ['City home values & rents', 'Metro days to pending', 'Metro price cuts & sale-to-list'],
-  },
-  {
-    title: 'Census ACS',
-    status: 'Ingestion ready',
-    icon: Landmark,
-    body: 'One bulk ACS request supplies rental vacancy and rent burden for every catalog city. City population comes from the Census Population Estimates program.',
-    details: ['Rental vacancy', 'Rent burden (B25071)', 'Population estimates'],
-  },
-  {
-    title: 'Freddie Mac Mortgage Rates',
-    status: 'Weekly',
-    icon: LineChart,
-    body: "The Freddie Mac 30-year fixed mortgage average, from Freddie Mac's own weekly file, with the St. Louis Fed's copy (FRED) as a fallback. The investment calculator starts from this rate.",
-    details: ['PMMS 30-year fixed', 'Weekly survey since 1971', 'No API key needed'],
-  },
-  {
-    title: 'HUD FMR',
-    status: 'Ingestion ready',
-    icon: MapPinned,
-    body: 'HUD Fair Market Rent stages ZIP-level bedroom benchmarks for catalog markets where observed-rent coverage is thin.',
-    details: ['ZIP-level rent benchmark', 'Annual FMR snapshots', 'Token-based API access'],
-  },
-]
-
-const pipelineSteps = [
-  'Download or fetch source data from public housing/economic datasets.',
-  'Load raw observations into staging tables (Postgres in production, SQLite locally) without touching live market records.',
-  'Normalize regions, dates, source labels, and metric names.',
-  'Run quality checks (coverage, truncation, value ranges, monthly jumps); a failed check leaves live data unchanged.',
-  'Transform source observations into dashboard-ready market trends.',
-  'Expose transformed records through the same Flask API contract the React app already consumes.',
-]
-
-const formatMonth = (value: string) =>
-  new Date(`${value}-01T00:00:00`).toLocaleDateString('en-US', {
-    month: 'short',
-    year: 'numeric',
-  })
-
-const formatDate = (value: string) =>
-  new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+import { DocPage, Note } from '../components/ui/DocPage'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { fmtDay, fmtMonth } from '../lib/format'
+import { dataSourcesApi, type DataSourceStatus, type PipelineRun, type SourceSummary } from '../services/dataSourcesApi'
 
 // The market data's month (Zillow city values), not the weekly mortgage rate,
 // which is always more recent.
@@ -79,7 +16,56 @@ const latestDataMonth = (run: PipelineRun) =>
     .sort()
     .at(-1)
 
+const METRIC_NAMES: Record<string, string> = {
+  zhvi: 'Home values (ZHVI)',
+  zori: 'Rents (ZORI)',
+  days_to_pending: 'Days to pending (metro)',
+  price_cut_share: 'Price-cut share (metro)',
+  sale_to_list: 'Sale-to-list ratio (metro)',
+  population: 'Population estimates',
+  acs: 'ACS 5-year (vacancy, rent burden, tax)',
+  acs1: 'ACS 1-year, yearly since 2015',
+  mortgageRate30: '30-year fixed rate (weekly)',
+}
+
+const dateRange = (summary: SourceSummary) => {
+  const from = summary.firstDate?.slice(0, 7)
+  const to = summary.lastDate?.slice(0, 7)
+  if (!from || !to) return 'n/a'
+  return from === to ? fmtMonth(to) : `${fmtMonth(from)} – ${fmtMonth(to)}`
+}
+
+function SourceTable({ rows }: { rows: SourceSummary[] }) {
+  if (!rows.length) return null
+
+  return (
+    <div className="thin-scrollbar mb-4 max-w-full overflow-x-auto border border-ps-ink">
+      <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+        <thead className="ps-mono bg-ps-ink text-[11px] uppercase tracking-[0.08em] text-ps-dark-text">
+          <tr>
+            <th className="px-3 py-2.5 font-medium">Series</th>
+            <th className="px-3 py-2.5 text-right font-medium">Rows</th>
+            <th className="px-3 py-2.5 text-right font-medium">Places</th>
+            <th className="px-3 py-2.5 font-medium">Covers</th>
+          </tr>
+        </thead>
+        <tbody className="ps-mono">
+          {rows.map((row) => (
+            <tr key={`${row.source}-${row.metric}`} className="border-b border-ps-line last:border-b-0">
+              <td className="ps-sans px-3 py-2.5 text-ps-ink">{METRIC_NAMES[row.metric] ?? row.metric}</td>
+              <td className="px-3 py-2.5 text-right">{row.observations.toLocaleString('en-US')}</td>
+              <td className="px-3 py-2.5 text-right">{row.regions.toLocaleString('en-US')}</td>
+              <td className="px-3 py-2.5">{dateRange(row)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export const DataSourcesPage = () => {
+  useDocumentTitle('Data sources')
   const [status, setStatus] = useState<DataSourceStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -88,216 +74,158 @@ export const DataSourcesPage = () => {
   useEffect(() => {
     let cancelled = false
 
-    const loadStatus = async () => {
-      setLoading(true)
-      setError(null)
-
-      try {
-        const nextStatus = await dataSourcesApi.getStatus()
-
-        if (!cancelled) setStatus(nextStatus)
-      } catch (requestError) {
-        if (!cancelled) {
-          setError(
-            requestError instanceof Error
-              ? requestError.message
-              : 'Unable to load ingestion status.',
-          )
-        }
-      } finally {
+    dataSourcesApi
+      .getStatus()
+      .then((next) => {
+        if (cancelled) return
+        setStatus(next)
+        setError(null)
+      })
+      .catch((requestError: unknown) => {
+        if (!cancelled) setError(requestError instanceof Error ? requestError.message : 'Unable to load pipeline status.')
+      })
+      .finally(() => {
         if (!cancelled) setLoading(false)
-      }
-    }
-
-    void loadStatus()
+      })
 
     return () => {
       cancelled = true
     }
   }, [reloadKey])
 
-  const lastSuccessfulRun = status?.lastSuccessfulRun ?? null
-  const dataMonth = lastSuccessfulRun ? latestDataMonth(lastSuccessfulRun) : undefined
+  const lastRun = status?.lastSuccessfulRun ?? null
+  const dataMonth = lastRun ? latestDataMonth(lastRun) : undefined
+  const rowsFor = (prefix: string) => status?.sources.filter((source) => source.source.startsWith(prefix)) ?? []
 
-  const sourceCards = baseSourceCards.map((card) => {
-    if (card.title === 'Current Catalog' && status) {
-      return {
-        ...card,
-        status: `${status.catalog.markets} active markets`,
-        body: `${compactNumber(status.catalog.sourceObservations)} staged public observations are available alongside the current dashboard catalog.`,
-      }
-    }
-
-    const sourceName = card.title.startsWith('Zillow')
-      ? 'zillow'
-      : card.title.startsWith('Census')
-        ? 'census'
-        : card.title.startsWith('Freddie Mac')
-          ? 'fred'
-          : card.title.startsWith('HUD')
-            ? 'hud'
-            : null
-    const summaries = status?.sources.filter((source) =>
-      sourceName ? source.source.startsWith(sourceName) : false,
-    )
-
-    if (!summaries?.length) return card
-
-    const observationCount = summaries.reduce(
-      (total, source) => total + source.observations,
-      0,
-    )
-
-    return {
-      ...card,
-      status: `${compactNumber(observationCount)} staged`,
-    }
-  })
+  const statusSection = loading ? (
+    <LoadingState label="Loading pipeline status" rows={3} />
+  ) : error ? (
+    <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
+  ) : status ? (
+    <>
+      <dl className="mb-5 grid max-w-none grid-cols-1 border border-ps-ink bg-ps-surface sm:grid-cols-3">
+        {[
+          { label: 'Markets', value: status.catalog.markets.toLocaleString('en-US'), note: 'U.S. cities of 100,000+' },
+          { label: 'Staged observations', value: status.catalog.sourceObservations.toLocaleString('en-US'), note: 'Public source rows' },
+          {
+            label: 'Last refresh',
+            value: lastRun?.finishedAt ? fmtDay(lastRun.finishedAt) : 'None yet',
+            note: dataMonth ? `Data through ${fmtMonth(dataMonth)}` : 'No refresh recorded yet',
+          },
+        ].map((item, index) => (
+          <div key={item.label} className={`px-5 py-4 ${index > 0 ? 'border-t border-ps-line sm:border-l sm:border-t-0' : ''}`}>
+            <dt className="ps-mono text-[11px] uppercase tracking-[0.1em] text-ps-muted">{item.label}</dt>
+            <dd className="ps-mono mt-1 text-[26px] text-ps-ink">{item.value}</dd>
+            <dd className="text-xs text-ps-muted">{item.note}</dd>
+          </div>
+        ))}
+      </dl>
+      {status.lastRun?.status === 'failed' ? (
+        <Note>
+          The latest refresh ({fmtDay(status.lastRun.startedAt)}) failed a check, so nothing was changed: the data shown is from the
+          last successful run.
+        </Note>
+      ) : null}
+      <p>Public datasets are downloaded, quality-checked and staged before they reach the dashboard. The tables below are live.</p>
+    </>
+  ) : null
 
   return (
-    <div className="space-y-8">
-      <SectionHeading
-        eyebrow="Data Sources"
-        title="Where PropSight's data comes from"
-        description="Public housing datasets are downloaded, quality-checked, and staged before they reach the dashboard."
-      />
-
-      {loading ? <LoadingState label="Loading data pipeline status..." /> : null}
-
-      {error ? (
-        <ErrorState
-          message={error}
-          onRetry={() => setReloadKey((currentKey) => currentKey + 1)}
-        />
-      ) : null}
-
-      {!loading && !error && status ? (
-        <section className="grid border-t border-l border-white/10 sm:grid-cols-3">
-          <div className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-              Active Catalog
-            </p>
-            <p className="mt-3 font-mono text-3xl font-semibold text-white">
-              {compactNumber(status.catalog.markets)}
-            </p>
-            <p className="mt-2 text-sm text-zinc-500">dashboard-ready markets</p>
-          </div>
-          <div className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-              Staging Layer
-            </p>
-            <p className="mt-3 font-mono text-3xl font-semibold text-white">
-              {compactNumber(status.catalog.sourceObservations)}
-            </p>
-            <p className="mt-2 text-sm text-zinc-500">public source observations</p>
-          </div>
-          <div className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-              Last Refresh
-            </p>
-            {lastSuccessfulRun?.finishedAt ? (
-              <>
-                <p className="mt-3 font-mono text-3xl font-semibold text-white">
-                  {formatDate(lastSuccessfulRun.finishedAt)}
-                </p>
-                <p className="mt-2 text-sm text-zinc-500">
-                  {dataMonth ? `data through ${formatMonth(dataMonth)}` : 'refresh succeeded'}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="mt-3 font-mono text-3xl font-semibold text-white">—</p>
-                <p className="mt-2 text-sm text-zinc-500">
-                  no refresh recorded yet; run npm run refresh:data
-                </p>
-              </>
-            )}
-            {status.lastRun?.status === 'failed' ? (
-              <p className="mt-2 text-sm text-red-300/80">
-                The latest refresh ({formatDate(status.lastRun.startedAt)}) failed;
-                the data shown is from the last successful run.
+    <DocPage
+      eyebrow="Resources · DOC-01"
+      title="Data sources"
+      lede="Where PropSight’s numbers come from, how fresh they are, and how they’re checked."
+      updated={lastRun?.finishedAt ? `Data refreshed ${fmtDay(lastRun.finishedAt)} · weekly on Fridays` : undefined}
+      sections={[
+        { id: 'status', title: 'Pipeline status', content: statusSection },
+        {
+          id: 'zillow',
+          title: 'Zillow Research',
+          content: (
+            <>
+              <p>
+                City home values (Zillow Home Value Index) and rents (Zillow Observed Rent Index), monthly, plus metro market speed:
+                days to pending, the share of listings with a price cut, and the sale-to-list ratio. Each city shows its metro’s market
+                speed.
               </p>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
-      <section className="grid border-t border-l border-white/10 md:grid-cols-2">
-        {sourceCards.map(({ title, status, icon: Icon, body, details }) => (
-          <article key={title} className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-4">
-              <Icon className="h-5 w-5 text-zinc-500" />
-              <span className="rounded-full border border-white/10 px-2.5 py-1 text-xs font-medium text-zinc-400">
-                {status}
-              </span>
-            </div>
-            <h2 className="mt-5 font-heading text-2xl font-semibold text-white">
-              {title}
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-500">{body}</p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {details.map((detail) => (
-                <span
-                  key={detail}
-                  className="rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-400"
-                >
-                  {detail}
-                </span>
-              ))}
-            </div>
-          </article>
-        ))}
-      </section>
-
-      <section className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr]">
-        <article className="border border-white/10 bg-black p-5 sm:p-6">
-          <LineChart className="h-5 w-5 text-zinc-500" />
-          <h2 className="mt-5 font-heading text-2xl font-semibold text-white">
-            Current API Contract
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-zinc-500">
-            The frontend is already built around a backend contract, so replacing
-            seed markets with real observations does not require rewriting the UI.
-          </p>
-          <div className="mt-5 grid gap-2 font-mono text-xs text-zinc-400">
-            {['/markets?q=&limit=', '/market/:id', '/compare', '/insights', '/forecast', '/indicators', '/data-sources', '/saved-markets'].map(
-              (endpoint) => (
-                <span key={endpoint} className="border border-white/10 px-3 py-2">
-                  {endpoint}
-                </span>
-              ),
-            )}
-          </div>
-        </article>
-
-        <article className="border border-white/10 bg-black p-5 sm:p-6">
-          <h2 className="font-heading text-2xl font-semibold text-white">
-            Ingestion Pipeline
-          </h2>
-          <div className="mt-5 divide-y divide-white/10 border border-white/10">
-            {pipelineSteps.map((step, index) => (
-              <div key={step} className="grid grid-cols-[auto_1fr] gap-4 p-4">
-                <span className="font-mono text-xs text-zinc-600">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <p className="text-sm leading-relaxed text-zinc-400">{step}</p>
-              </div>
-            ))}
-          </div>
-        </article>
-      </section>
-
-      <section className="border border-white/10 bg-black p-5 sm:p-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-          Transparency Note
-        </p>
-        <p className="mt-3 max-w-4xl text-sm leading-relaxed text-zinc-500">
-          PropSight should always show source labels and methodology notes near
-          market metrics. Real estate data is delayed, revised, geographically
-          inconsistent, and sometimes sparse, so the interface treats signals as
-          directional intelligence rather than financial advice.
-        </p>
-      </section>
-    </div>
+              <SourceTable rows={rowsFor('zillow')} />
+            </>
+          ),
+        },
+        {
+          id: 'census',
+          title: 'U.S. Census',
+          content: (
+            <>
+              <p>
+                The American Community Survey supplies rental vacancy, rent burden (table B25071) and the effective property tax rate
+                for every city; the 1-year survey adds yearly history since 2015 for cities of 65,000+. City population comes from
+                the Census Population Estimates program.
+              </p>
+              <SourceTable rows={rowsFor('census')} />
+            </>
+          ),
+        },
+        {
+          id: 'mortgage',
+          title: 'Freddie Mac mortgage rates',
+          content: (
+            <>
+              <p>
+                The weekly Freddie Mac Primary Mortgage Market Survey 30-year fixed average, from Freddie Mac’s own file, with the St.
+                Louis Fed’s copy (FRED) as a fallback. The calculator and Deal Finder start from this rate.
+              </p>
+              <SourceTable rows={rowsFor('fred')} />
+            </>
+          ),
+        },
+        {
+          id: 'refresh',
+          title: 'How data is refreshed',
+          content: (
+            <ol className="mb-4 list-decimal space-y-2 pl-5">
+              <li>Every Friday a scheduled job downloads each source (GitHub Actions).</li>
+              <li>Rows are normalized: place names matched to the catalog, dates and metric names aligned.</li>
+              <li>Quality checks run: coverage, truncated files, value ranges and implausible monthly jumps.</li>
+              <li>If every check passes, the staged data is swapped in at once; if any fails, the live data is left unchanged.</li>
+              <li>Market figures, provenance and the forecast backtest are rebuilt from the new data.</li>
+            </ol>
+          ),
+        },
+        {
+          id: 'api',
+          title: 'API',
+          content: (
+            <>
+              <p>The site reads everything through a small JSON API (Flask), which the AI analyst’s tools also use.</p>
+              <ul className="ps-mono text-[14px]">
+                {['/markets?q=', '/market/:id', '/market/:id/history', '/compare', '/forecast', '/deals', '/indicators', '/data-sources', '/agent/chat'].map(
+                  (endpoint) => (
+                    <li key={endpoint}>{endpoint}</li>
+                  ),
+                )}
+              </ul>
+              <p>
+                Source code:{' '}
+                <a href="https://github.com/asifrahman2003/PropSight" target="_blank" rel="noreferrer">
+                  GitHub ↗
+                </a>
+              </p>
+            </>
+          ),
+        },
+        {
+          id: 'transparency',
+          title: 'Transparency',
+          content: (
+            <Note>
+              Real estate data is delayed, revised and sometimes sparse. PropSight shows each figure’s source and date next to it, and
+              treats signals as directional rather than as financial advice. See the <Link to="/methodology">methodology</Link> for
+              formulas.
+            </Note>
+          ),
+        },
+      ]}
+    />
   )
 }

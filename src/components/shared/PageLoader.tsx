@@ -1,51 +1,22 @@
-import { motion } from 'framer-motion'
-import { useAnimationSettings } from '../../context/animation'
+/**
+ * Shown while a page's code loads: a placeholder of a page header and a panel,
+ * in the same shapes the page will fill, so nothing jumps when it arrives.
+ */
+import { Container } from '../ui/primitives'
 
-const dot = {
-  initial: { opacity: 0.2, y: 0 },
-  animate: { opacity: 1, y: -5 },
-}
-
-export const PageLoader = () => {
-  const { reducedMotion } = useAnimationSettings()
-
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-black">
-      <motion.div
-        initial={reducedMotion ? false : { opacity: 0, scale: 0.85 }}
-        animate={reducedMotion ? undefined : { opacity: 1, scale: 1 }}
-        transition={{ duration: 0.4, ease: 'easeOut' }}
-        className="flex flex-col items-center gap-4"
-      >
-        <motion.span
-          animate={reducedMotion ? undefined : { opacity: [1, 0.5, 1] }}
-          transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-          className="h-0 w-0 border-b-[28px] border-l-[16px] border-r-[16px] border-b-white border-l-transparent border-r-transparent"
-        />
-
-        <p className="font-heading text-xl font-semibold text-white">
-          PropSight
-        </p>
-      </motion.div>
-
-      <div className="flex items-center gap-2">
-        {[0, 1, 2].map((i) => (
-          <motion.span
-            key={i}
-            variants={dot}
-            initial="initial"
-            animate={reducedMotion ? 'initial' : 'animate'}
-            transition={{
-              duration: 0.5,
-              repeat: Infinity,
-              repeatType: 'reverse',
-              ease: 'easeInOut',
-              delay: i * 0.15,
-            }}
-            className="h-1.5 w-1.5 rounded-full bg-zinc-500"
-          />
-        ))}
-      </div>
+/** `padded` adds the page margins, for full-width routes such as the home page. */
+export const PageLoader = ({ padded = false }: { padded?: boolean }) => {
+  const body = (
+  <div role="status" aria-label="Loading page" className="flex min-h-[60vh] flex-col gap-7">
+    <div aria-hidden="true" className="flex flex-col gap-3">
+      <div className="h-3 w-32 animate-pulse bg-ps-track" />
+      <div className="h-10 w-3/4 max-w-[560px] animate-pulse bg-ps-track md:h-14" />
+      <div className="h-4 w-full max-w-[640px] animate-pulse bg-ps-track/70" />
+      <div className="h-4 w-2/3 max-w-[460px] animate-pulse bg-ps-track/70" />
     </div>
+    <div aria-hidden="true" className="h-64 animate-pulse border border-ps-line-strong bg-ps-surface" />
+  </div>
   )
+
+  return padded ? <Container className="pb-20 pt-14 md:pt-20">{body}</Container> : body
 }

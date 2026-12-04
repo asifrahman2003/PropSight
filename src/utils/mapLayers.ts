@@ -1,69 +1,69 @@
 import type { MarketData } from '../types/market'
 import { percent } from './formatters'
 
-export type MapMetricLayer =
-  | 'rentToPriceRatio'
-  | 'rentGrowthYoY'
-  | 'vacancyRate'
-  | 'rentBurden'
+export type MapMetricLayer = 'rentToPriceRatio' | 'rentGrowthYoY' | 'vacancyRate' | 'rentBurden'
+
+/** Low / mid / high, shown as grey / ink / orange markers. */
+export type MapBand = 0 | 1 | 2
 
 export type MapMetricConfig = {
   key: MapMetricLayer
   label: string
-  shortLabel: string
   description: string
   getValue: (market: MarketData) => number
   isAvailable: (market: MarketData) => boolean
   formatValue: (value: number) => string
-  getTone: (value: number) => 'positive' | 'neutral' | 'caution'
+  /** Two cut points; values below the first are low, at or above the second high. */
+  cuts: [number, number]
+  bandLabels: [string, string, string]
 }
 
 export const mapMetricLayers: Record<MapMetricLayer, MapMetricConfig> = {
   rentToPriceRatio: {
     key: 'rentToPriceRatio',
     label: 'Rent-to-price',
-    shortLabel: 'Yield',
-    description: 'Highlights markets where rent is stronger relative to value.',
+    description: 'Annual rent ÷ home value. Higher means rent is stronger relative to price.',
     getValue: (market) => market.metrics.rentToPriceRatio,
     isAvailable: () => true,
-    formatValue: (value) => percent(value, 0),
-    getTone: (value) =>
-      value >= 6.2 ? 'positive' : value < 5.9 ? 'caution' : 'neutral',
+    formatValue: (value) => percent(value, 1),
+    cuts: [5, 7],
+    bandLabels: ['Under 5%', '5–7%', '7%+'],
   },
   rentGrowthYoY: {
     key: 'rentGrowthYoY',
     label: 'Rent growth',
-    shortLabel: 'Rent',
-    description: 'Shows where rental income is growing fastest year over year.',
+    description: 'Change in typical rent over the past year.',
     getValue: (market) => market.metrics.rentGrowthYoY,
     isAvailable: () => true,
     formatValue: (value) => percent(value, 1),
-    getTone: (value) =>
-      value >= 4 ? 'positive' : value < 3 ? 'caution' : 'neutral',
+    cuts: [2, 4],
+    bandLabels: ['Under 2%', '2–4%', '4%+'],
   },
   vacancyRate: {
     key: 'vacancyRate',
     label: 'Rental vacancy',
-    shortLabel: 'Vac',
-    description: 'Surfaces markets with tighter or looser rental supply.',
+    description: 'Share of rental homes empty and for rent. Lower means tighter supply.',
     getValue: (market) => market.metrics.vacancyRate,
     isAvailable: (market) => market.dataCoverage?.vacancyRate !== false,
     formatValue: (value) => percent(value, 1),
-    getTone: (value) =>
-      value <= 5.5 ? 'positive' : value >= 8 ? 'caution' : 'neutral',
+    cuts: [4, 6],
+    bandLabels: ['Under 4%', '4–6%', '6%+'],
   },
   rentBurden: {
     key: 'rentBurden',
     label: 'Rent burden',
-    shortLabel: 'Burden',
-    description:
-      'Share of income the typical renter spends on rent; above 30% is considered burdened.',
+    description: 'Share of income the typical renter spends on rent; above 30% is considered burdened.',
     getValue: (market) => market.metrics.rentBurden,
     isAvailable: (market) => market.dataCoverage?.rentBurden !== false,
-    formatValue: (value) => percent(value, 0),
-    getTone: (value) =>
-      value < 30 ? 'positive' : value >= 33 ? 'caution' : 'neutral',
+    formatValue: (value) => percent(value, 1),
+    cuts: [30, 35],
+    bandLabels: ['Under 30%', '30–35%', '35%+'],
   },
 }
 
 export const mapMetricLayerOptions = Object.values(mapMetricLayers)
+
+export const bandOf = (layer: MapMetricConfig, value: number): MapBand =>
+  value >= layer.cuts[1] ? 2 : value >= layer.cuts[0] ? 1 : 0
+
+export const BAND_COLORS = ['#DAD8D2', '#141414', '#FF5A1F'] as const

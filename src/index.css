@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap');
 @import 'tailwindcss';
+@import './styles/propsight-theme.css';
 
 :root {
   --font-sans: 'Geist', sans-serif;
@@ -37,17 +38,17 @@ body,
 
 html {
   min-width: 320px;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
   max-width: 100vw;
   min-width: 320px;
-  overflow-x: hidden;
+  overflow-x: clip;
   font-family: var(--font-sans);
-  background: #000;
-  color: var(--text);
+  background: var(--ps-bg);
+  color: var(--ps-ink);
 }
 
 main > * {
@@ -62,22 +63,36 @@ main > * {
 }
 
 ::selection {
-  background: #ededed;
-  color: #fff;
+  background: var(--ps-ink);
+  color: var(--ps-bg);
 }
 
-button,
-input,
-select {
-  font: inherit;
-}
+/* In the base layer, so Tailwind's text-* utilities on buttons and inputs win. */
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
 
-button {
-  cursor: pointer;
-}
+  button {
+    cursor: pointer;
+  }
 
-button:disabled {
-  cursor: not-allowed;
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Our own chevron, set in from the edge (the native arrow hugs the border).
+     Selects use pr-9 so their text never runs under it. */
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='square'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+    background-size: 16px;
+  }
 }
 
 .mobile-safe-bottom {
@@ -106,83 +121,258 @@ button:disabled {
 }
 
 .thin-scrollbar {
-  scrollbar-color: #3f3f46 #09090b;
+  scrollbar-color: var(--ps-line-strong) transparent;
   scrollbar-width: thin;
 }
 
-.propsight-map-tiles {
-  filter: grayscale(1) invert(1) contrast(1.05) brightness(0.72);
-}
-
-.propsight-leaflet-marker {
-  align-items: center;
-  background: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.65);
-  border-radius: 999px;
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.16);
-  color: #000;
-  display: flex;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  justify-content: center;
-  transition:
-    background 180ms ease,
-    transform 180ms ease;
-}
-
-.propsight-leaflet-marker > span {
-  align-items: center;
-  color: #fff;
-  display: flex;
-  height: 100%;
-  justify-content: center;
-  line-height: 1;
-  text-align: center;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
-  width: 100%;
-}
-
-.propsight-leaflet-marker--compact {
-  box-shadow: none;
-  font-size: 8px;
-  letter-spacing: -0.02em;
-}
-
-.propsight-leaflet-marker--positive {
-  background: #22c55e;
-  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18);
-}
-
-.propsight-leaflet-marker--neutral {
-  background: #52525b;
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.16);
-}
-
-.propsight-leaflet-marker--caution {
-  background: #f59e0b;
-  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.2);
-}
-
-.propsight-leaflet-marker:hover {
-  background: #f5a623;
-  transform: scale(1.08);
-}
-
+/* Market map (components/map/LeafletMarketMap.tsx) */
 .leaflet-container {
-  background: #000;
-  color: #000;
+  background: #f2f1ee;
+  color: var(--ps-ink);
   font-family: var(--font-sans);
 }
 
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
-  background: #050505;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #ededed;
+.ps-map-marker > span {
+  box-sizing: border-box;
+  display: block;
+  height: 100%;
+  width: 100%;
+  border: 1px solid var(--ps-ink);
 }
 
-.leaflet-popup-content a {
+.ps-map-marker--selected > span {
+  outline: 2px solid var(--ps-field);
+  box-shadow: 0 0 0 4px var(--ps-ink);
+}
+
+.ps-map-marker:hover > span {
+  transform: scale(1.25);
+}
+
+.ps-map-popup .leaflet-popup-content-wrapper {
+  background: var(--ps-ink);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--ps-dark-text);
+}
+
+.ps-map-popup .leaflet-popup-tip {
+  background: var(--ps-ink);
+  box-shadow: none;
+}
+
+.ps-map-popup .leaflet-popup-content {
+  margin: 12px 14px;
+}
+
+.ps-map-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.ps-map-callout__eyebrow {
+  color: var(--ps-dark-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ps-map-callout strong {
+  color: #fff;
+  font-size: 15px;
+}
+
+.ps-map-callout b {
+  color: var(--ps-accent);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.ps-map-tiles {
+  filter: grayscale(1) contrast(0.85) brightness(1.08) opacity(0.75);
+}
+
+.ps-map-popup .ps-map-callout a {
   color: #fff;
   font-weight: 600;
+  margin-top: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.leaflet-control-attribution {
+  background: rgba(246, 245, 242, 0.9) !important;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+/* Motion ---------------------------------------------------------------
+   Short and subtle; everything is switched off when the system asks for
+   reduced motion. */
+@keyframes ps-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ps-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Each page fades in when you navigate to it. */
+.ps-page-enter {
+  animation: ps-enter 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Sections that fade up as they scroll into view (components/ui/Reveal.tsx). */
+.ps-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 560ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 560ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.ps-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.ps-map-marker > span {
+  animation: ps-pop 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transition: transform 150ms ease;
+}
+
+/* Lift the back-to-top button above Explore's compare tray. */
+body:has([data-compare-tray]) .ps-back-to-top {
+  bottom: 7rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-page-enter,
+  .ps-map-marker > span {
+    animation: none;
+  }
+
+  .ps-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  html {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Button motion ---------------------------------------------------------
+   Outline buttons fill from the left on hover; solid buttons press down a
+   pixel; arrow icons nudge forward. Off when reduced motion is requested. */
+.ps-sweep {
+  background-image: linear-gradient(var(--ps-ink), var(--ps-ink));
+  background-position: left center;
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition:
+    background-size 340ms cubic-bezier(0.3, 0.6, 0.2, 1),
+    color 200ms ease,
+    transform 120ms ease;
+}
+
+.ps-sweep:hover:not(:disabled),
+.ps-sweep:focus-visible {
+  background-size: 100% 100%;
+  color: #fff;
+}
+
+.ps-press {
+  transition:
+    filter 150ms ease,
+    background-color 150ms ease,
+    transform 120ms ease;
+}
+
+.ps-sweep:active:not(:disabled),
+.ps-press:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+:is(a, button) > svg.lucide-arrow-right {
+  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:is(a, button):hover > svg.lucide-arrow-right {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-sweep,
+  .ps-press,
+  :is(a, button) > svg.lucide-arrow-right {
+    transition: none;
+  }
+
+  :is(a, button):hover > svg.lucide-arrow-right,
+  .ps-sweep:active:not(:disabled),
+  .ps-press:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Dark buttons: a lighter charcoal sweeps in from the left. */
+.ps-sweep-dark {
+  background-image: linear-gradient(var(--ps-ink-2), var(--ps-ink-2));
+  background-position: left center;
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition:
+    background-size 340ms cubic-bezier(0.3, 0.6, 0.2, 1),
+    transform 120ms ease;
+}
+
+.ps-sweep-dark:hover:not(:disabled),
+.ps-sweep-dark:focus-visible {
+  background-size: 100% 100%;
+}
+
+.ps-sweep-dark:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* The orange Ask mark turns a quarter on hover. */
+.ps-ask-mark {
+  transition: transform 300ms cubic-bezier(0.3, 0.6, 0.2, 1);
+}
+
+:is(a, button):hover .ps-ask-mark {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-sweep-dark,
+  .ps-ask-mark {
+    transition: none;
+  }
+
+  .ps-sweep-dark:active:not(:disabled),
+  :is(a, button):hover .ps-ask-mark {
+    transform: none;
+  }
 }

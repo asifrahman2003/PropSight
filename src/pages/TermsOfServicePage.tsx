@@ -1,51 +1,61 @@
-import { SectionHeading } from '../components/shared/SectionHeading'
+import { DocPage, Note } from '../components/ui/DocPage'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
-const terms = [
+const TERMS = [
   {
-    title: 'Informational Use',
-    body: 'PropSight provides market analytics, estimates, and educational investment calculations for exploration. It does not provide financial, legal, tax, lending, or real estate advice.',
+    id: 'use',
+    title: 'Informational use',
+    body: 'PropSight provides market analytics, estimates and educational investment calculations. It is not financial, legal, tax, lending or real estate advice.',
   },
   {
-    title: 'Data Limitations',
-    body: 'Housing datasets can be delayed, revised, incomplete, or inconsistent across geographies. Users should verify data against primary sources before making decisions.',
+    id: 'data',
+    title: 'Data limitations',
+    body: 'Housing data can be delayed, revised, incomplete or inconsistent across places. Verify figures against the primary sources before making decisions.',
   },
   {
-    title: 'Investment Risk',
-    body: 'Rental returns depend on financing, taxes, insurance, repairs, management quality, regulation, vacancies, neighborhood conditions, and property-specific diligence.',
+    id: 'ai',
+    title: 'AI answers',
+    body: 'The AI analyst answers from PropSight’s data and shows the lookups behind each answer, but it can still make mistakes. Check important figures on the market pages.',
   },
   {
-    title: 'No Warranty',
-    body: 'This portfolio-stage application is provided as-is. Forecasts, labels, and calculations are directional and may be inaccurate.',
+    id: 'risk',
+    title: 'Investment risk',
+    body: 'Rental returns depend on financing, taxes, insurance, repairs, management, regulation, vacancies, the neighbourhood and the property itself.',
   },
   {
-    title: 'Source Responsibilities',
-    body: 'When using external datasets or APIs, users are responsible for following the source provider’s license, attribution, rate limits, and terms.',
+    id: 'warranty',
+    title: 'No warranty',
+    body: 'PropSight is provided as-is. Forecasts, labels and calculations are directional and may be inaccurate.',
   },
   {
-    title: 'Demo Software',
-    body: 'The current version uses lightweight bearer sessions and local SQLite persistence. Public production use would still require security review, operational monitoring, abuse protection, and account recovery workflows.',
+    id: 'sources',
+    title: 'Data source terms',
+    body: 'Data comes from Zillow Research, the U.S. Census Bureau and Freddie Mac. Their own terms and attribution requirements apply to the underlying data.',
   },
 ]
 
 export const TermsOfServicePage = () => {
-  return (
-    <div className="space-y-8">
-      <SectionHeading
-        eyebrow="Terms"
-        title="Use PropSight as an analysis aid, not a decision engine"
-        description="These terms clarify the limits of a portfolio-stage real estate intelligence product."
-      />
+  useDocumentTitle('Terms of service')
 
-      <section className="grid border-t border-l border-white/10 md:grid-cols-2">
-        {terms.map(({ title, body }) => (
-          <article key={title} className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
-            <h2 className="font-heading text-2xl font-semibold text-white">
-              {title}
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-500">{body}</p>
-          </article>
-        ))}
-      </section>
-    </div>
+  return (
+    <DocPage
+      eyebrow="Legal · DOC-04"
+      title="Terms of service"
+      lede="Use PropSight as an analysis aid, not a decision engine."
+      updated="Last updated Dec 4, 2026"
+      sections={[
+        ...TERMS.map((term) => ({ id: term.id, title: term.title, content: <p>{term.body}</p> })),
+        {
+          id: 'project',
+          title: 'Public beta',
+          content: (
+            <Note>
+              PropSight is in public beta. Accounts use simple sessions without email verification or password recovery, and daily
+              limits apply to the AI analyst.
+            </Note>
+          ),
+        },
+      ]}
+    />
   )
 }

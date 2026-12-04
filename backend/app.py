@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import re
+import time
+from typing import Any
 
 from flask import Flask, Response, jsonify, request, stream_with_context
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -96,6 +98,80 @@ def get_market_insights(
 
 TRUST_PROXY = os.environ.get("PROPSIGHT_TRUST_PROXY") == "1"
 
+
+
+OVERVIEW_CACHE_SECONDS = 600
+# Rent-to-price bins for the home page chart: under 3%, 3-4%, ... 11-12%, 12%+.
+YIELD_BIN_EDGES = list(range(3, 13))
+
+
+def median(values: list[float]) -> float | None:
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    middle = len(ordered) // 2
+    return ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+
+
+def build_overview() -> dict[str, Any]:
+    markets = search_markets("")[0]
+    metrics = [market["metrics"] for market in markets]
+
+    latest_rate = fetch_economic_indicators().get("mortgageRate30")
+    rate = latest_rate["value"] if latest_rate else DealAssumptions.mortgage_rate_percent
+    deals = find_deals(markets, DealAssumptions(down_payment_percent=20.0, mortgage_rate_percent=rate), limit=1)
+
+    yields = [m["rentToPriceRatio"] for m in metrics]
+    labels = [f"<{YIELD_BIN_EDGES[0]}%"] + [
+        f"{low}-{high}%" for low, high in zip(YIELD_BIN_EDGES, YIELD_BIN_EDGES[1:])
+    ] + [f"{YIELD_BIN_EDGES[-1]}%+"]
+    counts = [0] * len(labels)
+    for value in yields:
+        index = sum(value >= edge for edge in YIELD_BIN_EDGES)
+        counts[index] += 1
+
+    accuracy = None
+    backtest = fetch_latest_backtest()
+    if backtest:
+        accuracy = {
+            "since": backtest.get("outOfSampleStart"),
+            "metrics": {
+                metric: {
+                    "mape": backtest["metrics"][metric]["3"]["outOfSample"]["mape"],
+                    "naiveMape": backtest["metrics"][metric]["3"]["outOfSample"]["naiveMape"],
+                }
+                for metric in ("homeValue", "rent")
+            },
+        }
+
+    status = get_data_source_status()
+    last_run = status.get("lastSuccessfulRun") or {}
+    data_month = max(
+        (
+            source.get("latestMonth") or ""
+            for source in (last_run.get("summary") or {}).get("sources", [])
+            if source.get("source") == "zillow"
+        ),
+        default=None,
+    )
+
+    return {
+        "markets": len(markets),
+        "observations": status["catalog"]["sourceObservations"],
+        "medians": {
+            "homeValue": median([m["typicalHomeValue"] for m in metrics]),
+            "homeGrowthYoY": median([m["homeGrowthYoY"] for m in metrics]),
+            "rent": median([m["typicalRent"] for m in metrics]),
+            "rentGrowthYoY": median([m["rentGrowthYoY"] for m in metrics]),
+            "rentToPrice": median(yields),
+        },
+        "cashFlowPositive": deals["cashFlowPositive"],
+        "dealAssumptions": {"downPaymentPercent": 20.0, "mortgageRatePercent": rate},
+        "rentToPriceDistribution": [{"label": label, "count": count} for label, count in zip(labels, counts)],
+        "forecastAccuracy": accuracy,
+        "dataMonth": data_month or None,
+        "lastRefresh": last_run.get("finishedAt"),
+    }
 
 def visitor_ip() -> str:
     """The visitor's address, for per-visitor limits.
@@ -233,6 +309,19 @@ def create_app() -> Flask:
         )
         result["assumptions"]["mortgageRateSource"] = rate_source
         return jsonify(result)
+
+    overview_cache: dict[str, Any] = {}
+
+    @app.get("/overview")
+    def overview():
+        """Headline figures for the home page, cached briefly (data changes weekly)."""
+        cached = overview_cache.get("value")
+        if cached and time.monotonic() - overview_cache["at"] < OVERVIEW_CACHE_SECONDS:
+            return jsonify(cached)
+
+        value = build_overview()
+        overview_cache.update(value=value, at=time.monotonic())
+        return jsonify(value)
 
     @app.post("/auth/register")
     def register():

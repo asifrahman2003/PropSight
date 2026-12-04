@@ -401,6 +401,22 @@ class PropSightApiTestCase(unittest.TestCase):
         self.assertEqual(clamped["assumptions"]["down_payment_percent"], 20.0)
         self.assertEqual(self.client.get("/deals?sort=vibes").status_code, 400)
 
+    def test_overview_summarises_the_catalog(self) -> None:
+        payload = self.client.get("/overview").get_json()
+
+        self.assertGreater(payload["markets"], 0)
+        self.assertEqual(sum(b["count"] for b in payload["rentToPriceDistribution"]), payload["markets"])
+        self.assertIsNotNone(payload["medians"]["homeValue"])
+        self.assertLessEqual(payload["cashFlowPositive"], payload["markets"])
+        self.assertEqual(app_module.median([3, 1, 2]), 2)
+        self.assertEqual(app_module.median([1, 2, 3, 4]), 2.5)
+        self.assertIsNone(app_module.median([]))
+
+    def test_search_accepts_city_comma_state(self) -> None:
+        payload = self.client.get("/markets?q=Phoenix,%20AZ").get_json()
+
+        self.assertEqual(payload["markets"][0]["id"], "phoenix-az")
+
     def test_agent_status_without_a_key(self) -> None:
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
             payload = self.client.get("/agent/status").get_json()

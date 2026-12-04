@@ -1,66 +1,51 @@
-import { animate, stagger } from 'animejs'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { Minus, Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { useAnimationSettings } from '../../context/animation'
 import type { MarketData } from '../../types/market'
-import {
-  mapMetricLayers,
-  type MapMetricLayer,
-} from '../../utils/mapLayers'
+import { BAND_COLORS, bandOf, mapMetricLayers, type MapMetricLayer } from '../../utils/mapLayers'
 
-type LeafletMarketMapProps = {
+type Props = {
   markets: MarketData[]
   metricLayer: MapMetricLayer
+  selectedId: string | null
+  onSelect: (id: string | null) => void
 }
 
-// Longest time the staggered marker entrance may take, however many markers.
-const MAX_STAGGER_TOTAL_MS = 800
-
-// With hundreds of markets, full-size labeled markers hide their neighbors.
-const COMPACT_MARKER_THRESHOLD = 60
-
-// Alaska and Hawaii markets would zoom the initial view out to half the globe;
-// frame the lower 48 states and leave them a pan away.
+// Alaska and Hawaii would zoom the first view out to half the globe; frame the
+// lower 48 states and leave them a pan away.
 const OUTSIDE_INITIAL_VIEW = new Set(['AK', 'HI'])
 
-const createMarkerIcon = (
-  market: MarketData,
-  metricLayer: MapMetricLayer,
-  compact: boolean,
-) => {
-  const layer = mapMetricLayers[metricLayer]
-  const value = layer.getValue(market)
-  const available = layer.isAvailable(market)
-  const tone = available ? layer.getTone(value) : 'neutral'
-  const size = compact ? 26 : 44
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
 
+const markerIcon = (color: string, selected: boolean, label: string) => {
+  const size = selected ? 18 : 11
   return L.divIcon({
-    className: `propsight-leaflet-marker propsight-leaflet-marker--${tone}${
-      compact ? ' propsight-leaflet-marker--compact' : ''
-    }`,
-    html: `<span>${available ? layer.formatValue(value) : 'N/A'}</span>`,
+    className: `ps-map-marker${selected ? ' ps-map-marker--selected' : ''}`,
+    html: `<span role="img" aria-label="${escapeHtml(label)}" style="background:${color}"></span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
-    popupAnchor: [0, -size / 2],
+    popupAnchor: [0, -size / 2 - 4],
   })
 }
 
-export const LeafletMarketMap = ({
-  markets,
-  metricLayer,
-}: LeafletMarketMapProps) => {
+export const LeafletMarketMap = ({ markets, metricLayer, selectedId, onSelect }: Props) => {
   const mapElementRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layerRef = useRef<L.LayerGroup | null>(null)
-  const motion = useAnimationSettings()
+  const markersRef = useRef(new Map<string, L.Marker>())
+  const framedRef = useRef(false)
+  const onSelectRef = useRef(onSelect)
 
   useEffect(() => {
-    if (!mapElementRef.current || mapRef.current) {
-      return
-    }
+    onSelectRef.current = onSelect
+  }, [onSelect])
 
-    mapRef.current = L.map(mapElementRef.current, {
+  useEffect(() => {
+    if (!mapElementRef.current || mapRef.current) return
+
+    const map = L.map(mapElementRef.current, {
       center: [39.5, -98.35],
       zoom: 4,
       minZoom: 3,
@@ -68,99 +53,111 @@ export const LeafletMarketMap = ({
       zoomControl: false,
       attributionControl: false,
     })
-
-    L.control.zoom({ position: 'bottomright' }).addTo(mapRef.current)
-    L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(
-      mapRef.current,
-    )
-
+    L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map)
+    // OpenStreetMap tiles, greyed and lightened in CSS (.ps-map-tiles) so the
+    // markers carry the colour. (CARTO's light tiles now need an API key.)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
-      className: 'propsight-map-tiles',
-    }).addTo(mapRef.current)
+      className: 'ps-map-tiles',
+    }).addTo(map)
+    map.on('popupclose', () => onSelectRef.current(null))
 
-    layerRef.current = L.layerGroup().addTo(mapRef.current)
+    mapRef.current = map
+    layerRef.current = L.layerGroup().addTo(map)
+    const markers = markersRef.current
 
     return () => {
-      mapRef.current?.remove()
+      map.remove()
       mapRef.current = null
       layerRef.current = null
+      markers.clear()
+      framedRef.current = false
     }
   }, [])
 
+  // Draw (or redraw) the markers for the active layer.
   useEffect(() => {
-    if (!mapRef.current || !layerRef.current) {
-      return
-    }
+    const map = mapRef.current
+    const group = layerRef.current
+    if (!map || !group) return
 
-    layerRef.current.clearLayers()
-
+    group.clearLayers()
+    markersRef.current.clear()
+    const layer = mapMetricLayers[metricLayer]
     const bounds = L.latLngBounds([])
-    const compact = markets.length > COMPACT_MARKER_THRESHOLD
-    const framedMarkets = markets.some((market) => !OUTSIDE_INITIAL_VIEW.has(market.state))
 
     markets.forEach((market) => {
-      const layer = mapMetricLayers[metricLayer]
-      const value = layer.getValue(market)
       const available = layer.isAvailable(market)
-      const position = L.latLng(
-        market.geo.center.latitude,
-        market.geo.center.longitude,
-      )
+      const value = layer.getValue(market)
+      const color = available ? BAND_COLORS[bandOf(layer, value)] : '#FFFFFF'
+      const position = L.latLng(market.geo.center.latitude, market.geo.center.longitude)
+      const name = `${market.city}, ${market.state}`
+      const shown = available ? layer.formatValue(value) : 'No data'
 
-      if (!framedMarkets || !OUTSIDE_INITIAL_VIEW.has(market.state)) {
-        bounds.extend(position)
-      }
+      if (!OUTSIDE_INITIAL_VIEW.has(market.state)) bounds.extend(position)
 
-      L.marker(position, { icon: createMarkerIcon(market, metricLayer, compact) })
-        .bindPopup(
-          `<strong>${market.city}, ${market.state}</strong><br />${layer.label}: ${
-            available ? layer.formatValue(value) : 'Not available'
-          }<br /><a href="/market/${market.id}">Open dashboard</a>`,
-        )
-        .addTo(layerRef.current as L.LayerGroup)
-    })
-
-    if (bounds.isValid()) {
-      mapRef.current.fitBounds(bounds, {
-        padding: [60, 60],
-        maxZoom: 6,
+      const marker = L.marker(position, {
+        icon: markerIcon(color, market.id === selectedId, `${name}: ${shown}`),
+        title: `${name} · ${shown}`,
+        riseOnHover: true,
       })
-    }
+        .bindPopup(
+          `<div class="ps-map-callout">
+             <span class="ps-map-callout__eyebrow">Selected</span>
+             <strong>${escapeHtml(name)}</strong>
+             <span>${escapeHtml(layer.label)} <b>${escapeHtml(shown)}</b></span>
+             <a href="/market/${encodeURIComponent(market.id)}">Open dashboard →</a>
+           </div>`,
+          { className: 'ps-map-popup', closeButton: false, offset: [0, -2] },
+        )
+        .on('click', () => onSelectRef.current(market.id))
+        .addTo(group)
 
-    if (motion.reducedMotion) {
-      return
-    }
-
-    const markerElements =
-      mapElementRef.current?.querySelectorAll('.propsight-leaflet-marker')
-
-    if (!markerElements?.length) {
-      return
-    }
-
-    const markerAnimation = animate(markerElements, {
-      opacity: [0, 1],
-      scale: [0.72, 1],
-      duration: motion.durations.marker,
-      // Spread the entrance over at most MAX_STAGGER_TOTAL_MS: a fixed
-      // per-marker delay would take 30+ seconds with hundreds of markers.
-      delay: stagger(
-        Math.min(motion.stagger.relaxed, MAX_STAGGER_TOTAL_MS / markerElements.length),
-      ),
-      ease: motion.easings.standard,
+      markersRef.current.set(market.id, marker)
     })
 
-    return () => {
-      markerAnimation.revert()
+    // Frame the markets once; later layer switches keep the user's view.
+    if (!framedRef.current && bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 6 })
+      framedRef.current = true
     }
-  }, [markets, metricLayer, motion])
+    // Redraw only when the data or layer changes; selection is handled below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markets, metricLayer])
+
+  // Reflect the selection: enlarge the marker, open its callout, bring it into view.
+  useEffect(() => {
+    const layer = mapMetricLayers[metricLayer]
+    markersRef.current.forEach((marker, id) => {
+      const market = markets.find((item) => item.id === id)
+      if (!market) return
+      const available = layer.isAvailable(market)
+      const value = layer.getValue(market)
+      const color = available ? BAND_COLORS[bandOf(layer, value)] : '#FFFFFF'
+      marker.setIcon(markerIcon(color, id === selectedId, `${market.city}, ${market.state}`))
+    })
+
+    const marker = selectedId ? markersRef.current.get(selectedId) : null
+    if (marker && mapRef.current) {
+      if (!mapRef.current.getBounds().contains(marker.getLatLng())) mapRef.current.panTo(marker.getLatLng())
+      if (!marker.isPopupOpen()) marker.openPopup()
+    }
+  }, [selectedId, markets, metricLayer])
+
+  const zoomButton = 'ps-focus flex h-11 w-11 items-center justify-center bg-ps-surface ps-sweep'
 
   return (
-    <div className="relative min-h-[360px] overflow-hidden border border-white/10 bg-black sm:min-h-[460px] lg:min-h-[520px]">
-      {/* On wide screens, fill the grid row so the map matches the sidebar's height. */}
-      <div ref={mapElementRef} className="h-[360px] w-full sm:h-[460px] lg:h-full lg:min-h-[520px]" />
+    <div className="relative h-[420px] min-w-0 sm:h-[520px] lg:h-full lg:min-h-[600px]">
+      <div ref={mapElementRef} className="h-full w-full bg-[#F2F1EE]" aria-label="Map of U.S. markets" />
+      <div className="absolute right-3 top-3 z-[500] flex flex-col border border-ps-ink">
+        <button type="button" aria-label="Zoom in" className={`${zoomButton} border-b border-ps-ink`} onClick={() => mapRef.current?.zoomIn()}>
+          <Plus size={18} aria-hidden="true" />
+        </button>
+        <button type="button" aria-label="Zoom out" className={zoomButton} onClick={() => mapRef.current?.zoomOut()}>
+          <Minus size={18} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   )
 }

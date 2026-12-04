@@ -189,29 +189,29 @@ export const MarketCommandPalette = ({
           onClose()
         }
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 opacity-0 backdrop-blur-md sm:px-4 sm:pt-20 md:pt-28"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-ps-ink/60 opacity-0 sm:px-4 sm:pt-20 md:pt-28"
     >
       <div
         ref={panelRef}
-        className="flex h-[100dvh] w-full max-w-2xl flex-col overflow-hidden bg-[#050505] text-white opacity-0 shadow-[0_28px_120px_rgba(0,0,0,0.72)] sm:h-auto sm:max-h-[calc(100dvh-7rem)] sm:border sm:border-white/15"
+        className="ps-sans flex h-[100dvh] w-full max-w-2xl flex-col overflow-hidden bg-ps-surface text-ps-ink opacity-0 shadow-[0_8px_24px_rgba(0,0,0,0.18)] sm:h-auto sm:max-h-[calc(100dvh-7rem)] sm:border sm:border-ps-ink"
       >
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
+        <div className="flex items-center justify-between border-b border-ps-ink px-4 py-3">
+          <div className="ps-mono flex items-center gap-2 text-xs uppercase tracking-[0.12em] text-ps-muted">
             <Command className="h-3.5 w-3.5" />
             Market Command
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[6px] border border-white/10 text-zinc-500 transition hover:border-white/25 hover:text-white sm:h-8 sm:w-8"
+            className="ps-focus inline-flex h-11 w-11 items-center justify-center border border-ps-line-strong text-ps-ink hover:border-ps-ink sm:h-9 sm:w-9"
             aria-label="Close market command search"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <label className="relative block border-b border-white/10">
-          <Search className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-zinc-600" />
+        <label className="relative block border-b border-ps-ink bg-ps-field">
+          <Search className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-ps-muted" />
           <input
             ref={inputRef}
             value={query}
@@ -222,13 +222,13 @@ export const MarketCommandPalette = ({
               setMetadata(null)
             }}
             placeholder="Search Phoenix, Tucson, Dallas, Atlanta..."
-            className="h-16 w-full bg-black pl-14 pr-5 font-heading text-base font-semibold text-white outline-none placeholder:text-zinc-700 sm:text-xl"
+            className="h-16 w-full bg-transparent pl-14 pr-5 text-base font-medium text-ps-ink outline-none placeholder:text-ps-muted sm:text-xl"
           />
         </label>
 
         <div ref={resultsRef} className="min-h-0 flex-1 overflow-y-auto sm:max-h-[52vh]">
           {!loading && !error && metadata ? (
-            <div className="palette-row border-b border-white/10 px-5 py-3 text-xs text-zinc-500">
+            <div className="palette-row border-b border-ps-line px-5 py-3 text-xs text-ps-muted">
               <div className="flex flex-wrap items-center gap-2">
                 <span>
                   {metadata.totalMatches} match
@@ -238,13 +238,13 @@ export const MarketCommandPalette = ({
                 {metadata.matchedFields.map((field) => (
                   <span
                     key={field}
-                    className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                    className="ps-mono border border-ps-line-strong px-2 py-0.5 text-[11px] uppercase tracking-wider text-ps-ink-2"
                   >
                     {field}
                   </span>
                 ))}
                 {metadata.hasMore ? (
-                  <span className="text-amber-300">
+                  <span className="font-medium text-ps-ink">
                     Showing top {metadata.count}
                   </span>
                 ) : null}
@@ -253,24 +253,24 @@ export const MarketCommandPalette = ({
           ) : null}
 
           {loading ? (
-            <div className="palette-row flex items-center gap-3 px-5 py-6 text-sm text-zinc-500">
-              <Loader2 className="h-4 w-4 animate-spin text-zinc-300" />
+            <div className="palette-row flex items-center gap-3 px-5 py-6 text-sm text-ps-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-ps-accent" />
               Searching markets...
             </div>
           ) : null}
 
           {error ? (
-            <div className="palette-row flex items-start gap-3 border-b border-white/10 px-5 py-5 text-sm text-red-200/80">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
+            <div className="palette-row flex items-start gap-3 border-b border-ps-line px-5 py-5 text-sm text-ps-neg">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-ps-neg" />
               <div>
-                <p className="font-medium text-red-100">Search failed</p>
+                <p className="font-semibold">Search failed</p>
                 <p className="mt-1">{error}</p>
               </div>
             </div>
           ) : null}
 
           {!loading && !error && markets.length === 0 ? (
-            <div className="palette-row px-5 py-8 text-sm text-zinc-500">
+            <div className="palette-row px-5 py-8 text-sm text-ps-ink-2">
               No markets matched that search yet. Try a metro, city, or ZIP.
             </div>
           ) : null}
@@ -281,42 +281,42 @@ export const MarketCommandPalette = ({
                   key={market.id}
                   type="button"
                   onClick={() => openMarket(market.id)}
-                  className="palette-row group flex w-full items-center justify-between gap-3 border-b border-white/10 px-4 py-4 text-left transition hover:bg-white/5 sm:gap-4 sm:px-5"
+                  className="palette-row ps-focus group flex w-full items-center justify-between gap-3 border-b border-ps-line px-4 py-4 text-left hover:bg-ps-field sm:gap-4 sm:px-5"
                 >
                   <div>
-                    <p className="font-heading text-base font-semibold text-white sm:text-lg">
+                    <p className="text-base font-semibold text-ps-ink sm:text-lg">
                       {market.city}, {market.state}
                     </p>
-                    <p className="mt-1 text-xs text-zinc-500 sm:text-sm">
+                    <p className="mt-1 text-xs text-ps-muted sm:text-sm">
                       {market.metro} · {market.county}
                     </p>
-                    <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-500">
+                    <div className="ps-mono mt-3 flex flex-wrap gap-2 text-xs text-ps-ink-2">
                       {market.search?.matchedFields.map((field) => (
                         <span
                           key={field}
-                          className="border border-white/10 px-2 py-1 font-mono uppercase tracking-wider text-zinc-400"
+                          className="border border-ps-line-strong px-2 py-1 uppercase tracking-wider text-ps-muted"
                         >
                           {field}
                         </span>
                       ))}
-                      <span className="border border-white/10 px-2 py-1">
+                      <span className="border border-ps-line-strong px-2 py-1">
                         {currency(market.metrics.typicalHomeValue)}
                       </span>
-                      <span className="border border-white/10 px-2 py-1">
+                      <span className="border border-ps-line-strong px-2 py-1">
                         Rent {currency(market.metrics.typicalRent)}
                       </span>
-                      <span className="border border-white/10 px-2 py-1">
+                      <span className="border border-ps-line-strong px-2 py-1">
                         Yield {percent(market.metrics.rentToPriceRatio)}
                       </span>
                     </div>
                   </div>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-600 transition group-hover:text-white" />
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-ps-muted transition group-hover:text-ps-ink" />
                 </button>
               ))
             : null}
         </div>
 
-        <div className="mobile-safe-bottom flex items-center justify-between border-t border-white/10 px-4 py-3 text-xs text-zinc-600">
+        <div className="mobile-safe-bottom ps-mono flex items-center justify-between border-t border-ps-line px-4 py-3 text-xs text-ps-muted">
           <span className="hidden sm:inline">Press Escape to close</span>
           <span>Search by city, metro, county, or ZIP</span>
         </div>

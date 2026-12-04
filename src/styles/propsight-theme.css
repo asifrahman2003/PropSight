@@ -1,0 +1,87 @@
+/* PropSight redesign — "instrument panel" theme tokens.
+   Import this once (e.g. in src/main.tsx after your Tailwind CSS).
+   Fonts are loaded in index.html (see HANDOFF.md). */
+
+:root {
+  /* Ground & surfaces */
+  --ps-bg: #ecebe7;        /* page background (warm concrete) */
+  --ps-surface: #f6f5f2;   /* cards, panels, navbar */
+  --ps-field: #ffffff;     /* inputs, highlighted rows */
+
+  /* Ink */
+  --ps-ink: #141414;       /* text, strong rules, dark bands */
+  --ps-ink-2: #3d3c39;     /* body copy */
+  --ps-muted: #55534e;     /* labels, captions (passes 4.5:1 on bg) */
+
+  /* Lines */
+  --ps-line: #d3d1cb;      /* hairlines inside cards */
+  --ps-line-strong: #c9c7c0; /* input borders, chips */
+  --ps-track: #dad8d2;     /* empty part of gauges */
+
+  /* Signal */
+  --ps-accent: #ff5a1f;    /* the ONLY accent: CTAs, active nav, live dots, gauges */
+  --ps-pos: #1e6e43;       /* positive change on light */
+  --ps-neg: #a8321d;       /* negative change on light */
+  --ps-neg-dark: #ff8a6a;  /* negative values on ink background */
+
+  /* On-dark (footer, ticker, CTA band, mobile menu) */
+  --ps-dark-text: #ecebe7;
+  --ps-dark-muted: #9c9a94;
+  --ps-dark-line: #3d3c39;
+}
+
+.ps-sans {
+  font-family: "Geist", system-ui, -apple-system, sans-serif;
+}
+
+.ps-mono {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small uppercase mono label used above headings and on data cells */
+.ps-eyebrow {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ps-muted);
+}
+
+.ps-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Shared focus ring: visible on both light and dark */
+.ps-focus:focus-visible {
+  outline: 2px solid var(--ps-accent);
+  outline-offset: 2px;
+}
+
+/* Tokens as Tailwind colours: bg-ps-bg, text-ps-ink, border-ps-line … */
+@theme inline {
+  --color-ps-bg: var(--ps-bg);
+  --color-ps-surface: var(--ps-surface);
+  --color-ps-field: var(--ps-field);
+  --color-ps-ink: var(--ps-ink);
+  --color-ps-ink-2: var(--ps-ink-2);
+  --color-ps-muted: var(--ps-muted);
+  --color-ps-line: var(--ps-line);
+  --color-ps-line-strong: var(--ps-line-strong);
+  --color-ps-track: var(--ps-track);
+  --color-ps-accent: var(--ps-accent);
+  --color-ps-pos: var(--ps-pos);
+  --color-ps-neg: var(--ps-neg);
+  --color-ps-neg-dark: var(--ps-neg-dark);
+  --color-ps-dark-text: var(--ps-dark-text);
+  --color-ps-dark-muted: var(--ps-dark-muted);
+  --color-ps-dark-line: var(--ps-dark-line);
+}

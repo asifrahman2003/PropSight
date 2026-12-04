@@ -1,7 +1,8 @@
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useEffect } from 'react'
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom'
 import { isStaleBuildError, reloadForNewVersion } from '../../utils/staleBuild'
+import { Logo } from '../layout/Navbar'
 
 /** Shown instead of React Router's developer error screen. */
 export const RouteError = () => {
@@ -15,44 +16,37 @@ export const RouteError = () => {
   const notFound = isRouteErrorResponse(error) && error.status === 404
 
   return (
-    <div className="grid min-h-screen place-items-center bg-black px-6 text-zinc-100">
-      <div className="w-full max-w-md border border-white/10 p-6 sm:p-8">
-        <a href="/" className="inline-flex items-center gap-2 text-white">
-          <span className="h-0 w-0 border-b-18 border-l-10 border-r-10 border-b-white border-l-transparent border-r-transparent" />
-          <span className="font-heading text-lg font-semibold">PropSight</span>
-        </a>
-        <div className="mt-6 flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-          <div>
-            <h1 className="font-heading text-lg font-semibold text-white">
-              {staleBuild
-                ? 'PropSight was just updated'
-                : notFound
-                  ? 'Page not found'
-                  : 'Something went wrong'}
-            </h1>
-            <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-              {staleBuild
-                ? 'A newer version was released while this tab was open. Reload to get it.'
-                : notFound
-                  ? "This page doesn't exist."
-                  : 'An unexpected error stopped this page. Reloading usually fixes it.'}
-            </p>
-          </div>
+    <div className="ps-sans grid min-h-screen place-items-center bg-ps-bg px-6 text-ps-ink">
+      <div className="w-full max-w-md border border-ps-ink bg-ps-surface">
+        <div className="ps-mono flex items-center justify-between border-b border-ps-ink px-5 py-3.5 text-xs uppercase tracking-[0.12em]">
+          <a href="/" className="ps-focus flex items-center gap-2 normal-case tracking-normal">
+            <Logo />
+            <span className="ps-sans text-base font-semibold">PropSight</span>
+          </a>
+          <span>{staleBuild ? 'Update' : notFound ? '404' : 'Error'}</span>
         </div>
-        <div className="mt-6 flex gap-3">
+        <div className="flex flex-col gap-3 p-6">
+          <h1 className="text-[26px] font-semibold tracking-[-0.02em]">
+            {staleBuild ? 'PropSight was just updated' : notFound ? 'Page not found' : 'Something went wrong'}
+          </h1>
+          <p className="leading-relaxed text-ps-ink-2">
+            {staleBuild
+              ? 'A newer version was released while this tab was open. Reload to get it.'
+              : notFound
+                ? "This page doesn't exist."
+                : 'An unexpected error stopped this page. Reloading usually fixes it.'}
+          </p>
+        </div>
+        <div className="flex border-t border-ps-ink">
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="inline-flex h-10 items-center gap-2 rounded-[6px] bg-white px-4 text-sm font-semibold text-black transition hover:bg-zinc-200"
+            className="ps-focus flex h-[52px] flex-1 items-center justify-center gap-2 border-r border-ps-ink bg-ps-accent font-semibold text-ps-ink hover:brightness-95 ps-press"
           >
-            <RefreshCw className="h-4 w-4" />
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Reload
           </button>
-          <a
-            href="/"
-            className="inline-flex h-10 items-center rounded-[6px] border border-white/15 px-4 text-sm text-zinc-300 transition hover:border-white/30 hover:text-white"
-          >
+          <a href="/" className="ps-focus flex h-[52px] flex-1 items-center justify-center font-medium ps-sweep">
             Go to home page
           </a>
         </div>

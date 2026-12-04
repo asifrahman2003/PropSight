@@ -18,14 +18,16 @@ export type InvestmentOutputs = {
   monthlyNOI: number
 }
 
+/** ``loanTermYears`` defaults to 30, matching the Deal Finder (backend/deal_finder.py). */
 export const calculateInvestment = (
   inputs: InvestmentInputs,
+  loanTermYears = 30,
 ): InvestmentOutputs => {
   const downPayment = (inputs.purchasePrice * inputs.downPaymentPercent) / 100
   const loanAmount = inputs.purchasePrice - downPayment
 
   const monthlyRate = inputs.mortgageRatePercent / 100 / 12
-  const numberOfPayments = 360
+  const numberOfPayments = Math.max(1, Math.round(loanTermYears * 12))
 
   const monthlyMortgagePayment =
     monthlyRate === 0

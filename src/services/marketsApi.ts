@@ -2,6 +2,7 @@ import { mockMarkets } from '../data/mockMarkets'
 import type {
   BacktestSummary,
   MarketHistory,
+  MarketOverview,
   MortgageRateHistory,
   ForecastPoint,
   Insight,
@@ -137,6 +138,8 @@ export const marketsApi = {
         }
       },
     ),
+
+  getOverview: () => apiRequest<MarketOverview>('/overview'),
 
   getMortgageRateHistory: () =>
     apiRequest<MortgageRateHistory>('/indicators/history'),

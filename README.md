@@ -129,6 +129,7 @@ they apply per process and reset when the server restarts.
 - `GET /health`
 - `GET /data-sources`
 - `GET /indicators` (latest 30-year mortgage rate)
+- `GET /overview` (home-page headline figures: medians, yield distribution, forecast track record)
 - `GET /indicators/history` (monthly 30-year mortgage rate since 1971)
 - `GET /forecast/accuracy` (latest backtest of the forecast against history)
 - `GET /agent/status` (whether the AI analyst is available, questions left today)
