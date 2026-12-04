@@ -1,3 +1,7 @@
+# File: backend/backtest.py
+# Author: Asifur Rahman
+# Purpose: Backtests the forecast against history and compares it with a naive no-change forecast.
+
 """Measure how accurate the forecast has been, by replaying history.
 
     npm run backtest      run on the data already loaded, store, and print it

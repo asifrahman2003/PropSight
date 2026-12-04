@@ -1,4 +1,10 @@
 /**
+ * File: src/services/serverStatus.ts
+ * Author: Asifur Rahman
+ * Purpose: Tracks whether the API has answered yet, for the server wake-up notice.
+ */
+
+/**
  * Whether the API server has answered yet on this page load.
  *
  * The production API runs on a free host that sleeps after 15 idle minutes;

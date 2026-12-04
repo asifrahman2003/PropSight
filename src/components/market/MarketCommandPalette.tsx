@@ -1,3 +1,9 @@
+/**
+ * File: src/components/market/MarketCommandPalette.tsx
+ * Author: Asifur Rahman
+ * Purpose: Search popup (Cmd/Ctrl+K) for jumping to any market.
+ */
+
 import { animate, stagger, type JSAnimation } from 'animejs'
 import {
   AlertTriangle,
@@ -35,6 +41,7 @@ export const MarketCommandPalette = ({
   const motion = useAnimationSettings()
   const navigate = useNavigate()
 
+  // Escape closes the palette. The listener only exists while it is open.
   useEffect(() => {
     if (!open) return
 
@@ -51,6 +58,10 @@ export const MarketCommandPalette = ({
     }
   }, [onClose, open])
 
+  // On open: lock page scrolling behind the modal, focus the search box after
+  // a short delay (once the panel has mounted), and play the entrance
+  // animation. The cleanup restores the previous overflow value and reverts
+  // any animation so a quick reopen starts from a clean state.
   useEffect(() => {
     if (!open) return
 
@@ -58,6 +69,8 @@ export const MarketCommandPalette = ({
     document.body.style.overflow = 'hidden'
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 40)
 
+    // Elements start at opacity 0 in their class names, so reduced motion
+    // must make them visible directly instead of animating.
     if (motion.reducedMotion) {
       if (overlayRef.current) overlayRef.current.style.opacity = '1'
       if (panelRef.current) {
@@ -102,6 +115,9 @@ export const MarketCommandPalette = ({
     }
   }, [motion, open])
 
+  // Search as the user types. Typed queries are debounced by 140 ms; the
+  // empty query on open fires straight away. The cancelled flag drops
+  // responses for a query the user has already typed past.
   useEffect(() => {
     if (!open) return
 
@@ -142,6 +158,7 @@ export const MarketCommandPalette = ({
     }
   }, [open, query])
 
+  // Stagger the result rows in each time the result set changes.
   useEffect(() => {
     if (!open || motion.reducedMotion) return
 
@@ -185,6 +202,7 @@ export const MarketCommandPalette = ({
       aria-modal="true"
       aria-label="Market command search"
       onMouseDown={(event) => {
+        // Close only on a click on the backdrop itself, not inside the panel.
         if (event.target === event.currentTarget) {
           onClose()
         }
@@ -216,6 +234,7 @@ export const MarketCommandPalette = ({
             ref={inputRef}
             value={query}
             onChange={(event) => {
+              // Show the loading state at once, before the debounced request runs.
               setQuery(event.target.value)
               setLoading(true)
               setError(null)
@@ -227,6 +246,7 @@ export const MarketCommandPalette = ({
         </label>
 
         <div ref={resultsRef} className="min-h-0 flex-1 overflow-y-auto sm:max-h-[52vh]">
+          {/* Match summary: total hits and which fields (city, metro, ZIP...) matched. */}
           {!loading && !error && metadata ? (
             <div className="palette-row border-b border-ps-line px-5 py-3 text-xs text-ps-muted">
               <div className="flex flex-wrap items-center gap-2">
@@ -275,6 +295,7 @@ export const MarketCommandPalette = ({
             </div>
           ) : null}
 
+          {/* Result rows: rent-to-price ratio is labelled "Yield" here. */}
           {!loading && !error
             ? markets.map((market) => (
                 <button

@@ -1,3 +1,7 @@
+# File: backend/ingestion/models.py
+# Author: Asifur Rahman
+# Purpose: Shared data types for staged source observations and ingestion results.
+
 from __future__ import annotations
 
 from dataclasses import dataclass

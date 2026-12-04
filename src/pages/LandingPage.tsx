@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/LandingPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Home page.
+ */
+
 import { useEffect, useState } from 'react'
 import {
   AnalystBand,

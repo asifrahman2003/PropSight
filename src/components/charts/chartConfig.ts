@@ -1,3 +1,9 @@
+/**
+ * File: src/components/charts/chartConfig.ts
+ * Author: Asifur Rahman
+ * Purpose: Shared chart colours, fonts and sizing for Recharts.
+ */
+
 export const RESPONSIVE_CHART_INITIAL_DIMENSION = {
   width: 320,
   height: 240,

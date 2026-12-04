@@ -1,3 +1,9 @@
+/**
+ * File: src/services/agentApi.ts
+ * Author: Asifur Rahman
+ * Purpose: API calls for the AI analyst: status, eval results and the streamed chat.
+ */
+
 import { ApiError, apiRequest, apiUrl, getStoredAuthToken, hasApiBaseUrl } from './apiClient'
 
 export type AgentStatus = {

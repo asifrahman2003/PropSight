@@ -1,3 +1,7 @@
+# File: backend/db_backend.py
+# Author: Asifur Rahman
+# Purpose: One connection interface over SQLite (local, tests) and Postgres (production).
+
 """One connection interface for SQLite (local development, tests) and Postgres.
 
 Set ``DATABASE_URL`` (``postgresql://...``) to use Postgres, as in production.

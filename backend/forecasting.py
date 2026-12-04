@@ -1,3 +1,7 @@
+# File: backend/forecasting.py
+# Author: Asifur Rahman
+# Purpose: The 3-month home value and rent forecast (recent-trend method) shared by the API and the backtest.
+
 from __future__ import annotations
 
 from datetime import datetime

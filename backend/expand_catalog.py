@@ -1,3 +1,7 @@
+# File: backend/expand_catalog.py
+# Author: Asifur Rahman
+# Purpose: Adds every qualifying U.S. city above a population cutoff to the market catalog.
+
 """Add every U.S. city above a population cutoff to the PropSight catalog.
 
     npm run catalog:expand                              cities with 100,000+ people

@@ -1,3 +1,9 @@
+/**
+ * File: src/components/calculator/CalculatorResults.tsx
+ * Author: Asifur Rahman
+ * Purpose: Investment calculator results: cash flow, outflow breakdown and return metrics.
+ */
+
 import type { ReactNode } from 'react'
 import { breakEvenRent, fmtPct, fmtUSD } from '../../lib/format'
 import type { InvestmentInputs, InvestmentOutputs } from '../../utils/investment'

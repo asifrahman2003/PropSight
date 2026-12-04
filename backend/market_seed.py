@@ -1,3 +1,7 @@
+# File: backend/market_seed.py
+# Author: Asifur Rahman
+# Purpose: The small built-in market catalog used to seed an empty database.
+
 from __future__ import annotations
 
 from typing import Any

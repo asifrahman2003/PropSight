@@ -1,3 +1,9 @@
+/**
+ * File: src/components/map/LeafletMarketMap.tsx
+ * Author: Asifur Rahman
+ * Purpose: Interactive Leaflet map of every market, coloured by the chosen metric.
+ */
+
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Minus, Plus } from 'lucide-react'

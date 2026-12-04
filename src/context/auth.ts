@@ -1,3 +1,9 @@
+/**
+ * File: src/context/auth.ts
+ * Author: Asifur Rahman
+ * Purpose: Account context type and the useAuth hook.
+ */
+
 import { createContext, useContext } from 'react'
 import type { AuthUser, LoginInput, RegisterInput } from '../services/authApi'
 

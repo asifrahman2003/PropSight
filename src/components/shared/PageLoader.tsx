@@ -1,4 +1,10 @@
 /**
+ * File: src/components/shared/PageLoader.tsx
+ * Author: Asifur Rahman
+ * Purpose: Placeholder shown while a page's code loads.
+ */
+
+/**
  * Shown while a page's code loads: a placeholder of a page header and a panel,
  * in the same shapes the page will fill, so nothing jumps when it arrives.
  */

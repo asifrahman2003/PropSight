@@ -1,3 +1,7 @@
+# File: backend/analyst.py
+# Author: Asifur Rahman
+# Purpose: The AI analyst: a streaming Claude tool-use loop over PropSight's data, with cost and lookup budgets.
+
 """PropSight's AI analyst: a Claude tool-use loop over the app's own data.
 
 The loop is written out by hand (rather than using the SDK's tool runner) so
@@ -50,7 +54,7 @@ PRICE_PER_MTOK = {"input": 0.10, "output": 0.50, "cache_write": 0.125, "cache_re
 
 SYSTEM_PROMPT = """You are PropSight's housing market analyst. PropSight covers 342 U.S. \
 cities of 100,000+ people with public data: Zillow home values and rents, Zillow metro \
-market speed, U.S. Census population, rental vacancy, rent burden and property tax, and \
+market speed, U.S. Census population, rental vacancy, rent-to-income and property tax, and \
 the Freddie Mac 30-year mortgage rate.
 
 How to answer:

@@ -1,3 +1,7 @@
+# File: backend/ingestion/fred.py
+# Author: Asifur Rahman
+# Purpose: Reads the Freddie Mac 30-year mortgage rate from Freddie Mac's file, with FRED as a fallback.
+
 """The Freddie Mac 30-year mortgage rate (Primary Mortgage Market Survey).
 
 Two public CSVs carry the same weekly series, and neither needs a key:

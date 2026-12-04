@@ -1,3 +1,9 @@
+/**
+ * File: src/components/layout/ScrollProgress.tsx
+ * Author: Asifur Rahman
+ * Purpose: Thin bar under the navbar that shows reading progress.
+ */
+
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 

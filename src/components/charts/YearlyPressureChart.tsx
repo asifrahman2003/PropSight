@@ -1,3 +1,9 @@
+/**
+ * File: src/components/charts/YearlyPressureChart.tsx
+ * Author: Asifur Rahman
+ * Purpose: Yearly Census rent-to-income and rental vacancy chart for a market.
+ */
+
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAnimationSettings } from '../../context/animation'
 import { fmtPct } from '../../lib/format'
@@ -29,8 +35,8 @@ export const YearlyPressureChart = ({ data }: { data: YearlyStat[] }) => {
 
   return (
     <section className="flex min-w-0 flex-col border border-ps-ink bg-ps-surface">
-      <ChartHeader eyebrow={`Market pressure · ${first}–${last}`} title={`Rent burden${hasVacancy ? ' vs rental vacancy' : ''} by year`}>
-        <LegendKey color={CHART.ink} label="Rent burden" />
+      <ChartHeader eyebrow={`Market pressure · ${first}–${last}`} title={`Rent-to-income${hasVacancy ? ' vs rental vacancy' : ''} by year`}>
+        <LegendKey color={CHART.ink} label="Rent-to-income" />
         {hasVacancy ? <LegendKey color={CHART.accent} label="Rental vacancy" /> : null}
       </ChartHeader>
       <div className="h-60 min-w-0 w-full px-3 pt-6 sm:h-64">
@@ -70,7 +76,7 @@ export const YearlyPressureChart = ({ data }: { data: YearlyStat[] }) => {
               yAxisId="rentBurden"
               type="monotone"
               dataKey="rentBurden"
-              name="Rent burden"
+              name="Rent-to-income"
               stroke={CHART.ink}
               strokeWidth={2}
               dot={{ r: 2.5, fill: CHART.ink, strokeWidth: 0 }}

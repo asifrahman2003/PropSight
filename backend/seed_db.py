@@ -1,3 +1,7 @@
+# File: backend/seed_db.py
+# Author: Asifur Rahman
+# Purpose: Command-line tool to create the schema and seed the starting markets.
+
 from __future__ import annotations
 
 import argparse

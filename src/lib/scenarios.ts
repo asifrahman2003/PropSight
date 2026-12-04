@@ -1,3 +1,9 @@
+/**
+ * File: src/lib/scenarios.ts
+ * Author: Asifur Rahman
+ * Purpose: Calculator scenarios saved in the browser.
+ */
+
 import { useSyncExternalStore } from 'react'
 import type { InvestmentInputs } from '../utils/investment'
 

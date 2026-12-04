@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/NotFoundPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Page shown for unknown addresses.
+ */
+
 import { ButtonLink } from '../components/ui/primitives'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 

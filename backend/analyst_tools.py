@@ -1,3 +1,7 @@
+# File: backend/analyst_tools.py
+# Author: Asifur Rahman
+# Purpose: The data tools the AI analyst can call, each returning compact JSON with a source and date for every figure.
+
 """Tools the AI analyst can call. Each wraps a function the app already uses.
 
 Every tool returns compact JSON (to keep token costs down) that carries each
@@ -134,7 +138,8 @@ def market_summary(market: dict[str, Any]) -> dict[str, Any]:
         "rentalVacancyPercent": measured(
             "vacancyRate", metrics["vacancyRate"], bool(coverage.get("vacancyRate"))
         ),
-        "rentBurdenPercent": measured(
+        # Median renter's rent as a share of income (ACS B25071), not the share of renters burdened.
+        "medianRentToIncomePercent": measured(
             "rentBurden", metrics["rentBurden"], bool(coverage.get("rentBurden"))
         ),
         "propertyTaxRatePercent": measured(
@@ -202,7 +207,7 @@ def tool_search_markets(args: dict[str, Any]) -> dict[str, Any]:
 
 # Metrics rank_markets can sort by: name -> (value getter, coverage flag or None).
 RANKABLE = {
-    "rentBurden": (lambda m: m["metrics"]["rentBurden"], "rentBurden"),
+    "rentToIncome": (lambda m: m["metrics"]["rentBurden"], "rentBurden"),
     "rentalVacancy": (lambda m: m["metrics"]["vacancyRate"], "vacancyRate"),
     "typicalHomeValue": (lambda m: m["metrics"]["typicalHomeValue"], None),
     "typicalMonthlyRent": (lambda m: m["metrics"]["typicalRent"], None),
@@ -217,6 +222,8 @@ RANKABLE = {
 
 def tool_rank_markets(args: dict[str, Any]) -> dict[str, Any]:
     metric = text_arg(args, "metric", required=True)
+
+    metric = {"rentBurden": "rentToIncome"}.get(metric, metric)
 
     if metric not in RANKABLE:
         raise ToolInputError(f"'metric' must be one of {sorted(RANKABLE)}.")
@@ -439,7 +446,7 @@ TOOLS: list[dict[str, Any]] = [
         "description": "Find specific markets in PropSight's catalog (342 U.S. cities of 100,000+ "
         "people) by city, metro, or county name, optionally within one state. Returns ids and "
         "headline numbers. To list, rank, or filter many cities (e.g. all of a state's cities by "
-        "rent burden), use rank_markets instead: it covers every city in one call.",
+        "rent-to-income), use rank_markets instead: it covers every city in one call.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -454,7 +461,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "rank_markets",
         "description": "Rank every catalog city, or every city in one state, by a metric, e.g. "
-        "'Florida cities with the highest rent burden' or 'lowest rental vacancy nationwide'. One "
+        "'Florida cities with the highest rent-to-income' or 'lowest rental vacancy nationwide'. One "
         "call covers all 342 cities. Returns headline numbers with sources for each.",
         "input_schema": {
             "type": "object",
@@ -471,7 +478,10 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_market",
-        "description": "Full detail for one market: prices, rents, growth, rental vacancy, rent burden, "
+        "description": "Full detail for one market: prices, rents, growth, rental vacancy, rent-to-income "
+                       "(median gross rent, including utilities, as a percentage of renter household income; "
+                       "over 30% means the median renter household is "
+                       "cost-burdened), "
         "property tax, metro market speed (days to pending, price cuts, sale-to-list), yearly Census "
         "history, forecast accuracy, and data warnings, each with its source.",
         "input_schema": {

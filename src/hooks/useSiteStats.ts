@@ -1,3 +1,9 @@
+/**
+ * File: src/hooks/useSiteStats.ts
+ * Author: Asifur Rahman
+ * Purpose: Shared fetch of the latest mortgage rate and market count.
+ */
+
 import { useEffect, useState } from 'react'
 import { indicatorsApi } from '../services/indicatorsApi'
 import { marketsApi } from '../services/marketsApi'

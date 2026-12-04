@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/MarketDetailsPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Market dashboard: headline figures, history, 12 signals, forecast and next steps.
+ */
+
 import { ArrowRight, Bookmark } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -8,6 +14,7 @@ import { YearlyPressureChart } from '../components/charts/YearlyPressureChart'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { ButtonLink, Gauge } from '../components/ui/primitives'
 import { useWatchlist } from '../context/watchlist'
+import { CONSOLIDATED_CENSUS_NAMES } from '../data/censusPlaces'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { changeColor, fmtChange, fmtPct, fmtUSD } from '../lib/format'
 import { sourceLine } from '../lib/provenance'
@@ -24,6 +31,7 @@ type Signal = {
   note?: string
 }
 
+// Insight chips: "caution" uses the negative colour.
 const toneClass: Record<Insight['tone'], string> = {
   positive: 'border-ps-pos text-ps-pos',
   caution: 'border-ps-neg text-ps-neg',
@@ -41,6 +49,10 @@ export const MarketDetailsPage = () => {
   const [reloadKey, setReloadKey] = useState(0)
   useDocumentTitle(market ? `${market.city}, ${market.state} market dashboard` : 'Market dashboard')
 
+  // Load the market, its rule-based insights and a 3-month forecast in
+  // parallel. If any of the three fails the page shows the error state.
+  // The cancelled flag ignores a late response after navigating to another
+  // market, so its data can't overwrite the new one.
   useEffect(() => {
     let cancelled = false
 
@@ -74,6 +86,7 @@ export const MarketDetailsPage = () => {
     return (
       <div className="flex flex-col gap-6">
         <ErrorState
+          // A bad id gives a "not found" message from the API or the offline fallback.
           title={error?.includes('not found') ? 'Market not found' : 'Data request failed'}
           message={error ?? 'This market could not be loaded.'}
           onRetry={() => setReloadKey((key) => key + 1)}
@@ -88,13 +101,19 @@ export const MarketDetailsPage = () => {
   const name = `${market.city}, ${market.state}`
   const { metrics, provenance } = market
   const saved = isSaved(market.id)
+  // Coverage flags say which sources actually reported for this city. Rent
+  // burden and vacancy are hidden only when explicitly marked missing; tax and
+  // market speed need a positive flag. Hidden values show as "No data".
   const hasRentBurden = market.dataCoverage?.rentBurden !== false
   const hasVacancy = market.dataCoverage?.vacancyRate !== false
   const hasTax = Boolean(market.dataCoverage?.propertyTax && market.propertyTaxRate)
   const speed = market.marketSpeed && market.dataCoverage?.marketSpeed ? market.marketSpeed : null
+  // A trend line needs at least two years of Census rent-burden figures.
   const hasPressureHistory = (market.yearly?.filter((entry) => entry.rentBurden !== null).length ?? 0) >= 2
   const marketAccuracy = forecast?.accuracy?.market
 
+  // Pre-fill the calculator with this city's typical home. The tax rate is a
+  // percent of home value per year, converted here to annual dollars.
   const underwriteHref = calculatorLink(
     {
       purchasePrice: metrics.typicalHomeValue,
@@ -106,6 +125,9 @@ export const MarketDetailsPage = () => {
     name,
   )
 
+  // The 12 signal cards. A null value renders as "No data" rather than a
+  // misleading zero. M-12 is this market's backtested mean absolute
+  // percentage error (MAPE) for 3-month home value forecasts.
   const signals: Signal[] = [
     { code: 'M-01', label: 'Home value', value: fmtUSD(metrics.typicalHomeValue), provenance: provenance?.typicalHomeValue },
     { code: 'M-02', label: 'Home growth', value: fmtChange(metrics.homeGrowthYoY), valueClass: changeColor(metrics.homeGrowthYoY), provenance: provenance?.homeGrowthYoY },
@@ -113,7 +135,7 @@ export const MarketDetailsPage = () => {
     { code: 'M-04', label: 'Price cuts', value: speed ? fmtPct(speed.priceCutShare) : null, provenance: provenance?.priceCutShare, note: speed ? 'Share of listings' : undefined },
     { code: 'M-05', label: 'Typical rent', value: `${fmtUSD(metrics.typicalRent)}/mo`, provenance: provenance?.typicalRent },
     { code: 'M-06', label: 'Rent growth', value: fmtChange(metrics.rentGrowthYoY), valueClass: changeColor(metrics.rentGrowthYoY), provenance: provenance?.rentGrowthYoY },
-    { code: 'M-07', label: 'Rent burden', value: hasRentBurden ? fmtPct(metrics.rentBurden) : null, provenance: provenance?.rentBurden, note: hasRentBurden ? 'Of renter income; over 30% is burdened' : undefined },
+    { code: 'M-07', label: 'Rent-to-income', value: hasRentBurden ? fmtPct(metrics.rentBurden) : null, provenance: provenance?.rentBurden, note: hasRentBurden ? 'Median gross rent ÷ renter household income; over 30% is cost-burdened' : undefined },
     { code: 'M-08', label: 'Rental vacancy', value: hasVacancy ? fmtPct(metrics.vacancyRate) : null, provenance: provenance?.vacancyRate },
     { code: 'M-09', label: 'Rent-to-price', value: fmtPct(metrics.rentToPriceRatio), provenance: provenance?.rentToPriceRatio, note: 'Annual rent ÷ home value' },
     { code: 'M-10', label: 'Property tax', value: hasTax ? fmtPct(market.propertyTaxRate ?? 0, 2) : null, provenance: provenance?.propertyTaxRate, note: hasTax ? 'Of home value per year' : undefined },
@@ -173,6 +195,14 @@ export const MarketDetailsPage = () => {
               </li>
             ))}
           </ul>
+        ) : null}
+        {/* Consolidated city-counties: the Census reports the combined area, so say so. */}
+        {CONSOLIDATED_CENSUS_NAMES[market.id] ? (
+          <p className="border-l-2 border-ps-ink pl-3 text-[15px] leading-relaxed text-ps-ink-2">
+            Census figures (population, rent-to-income, vacancy, property tax) cover the{' '}
+            <span className="font-medium text-ps-ink">{CONSOLIDATED_CENSUS_NAMES[market.id]}</span>: the combined city
+            and county, which is how the Census reports {market.city}.
+          </p>
         ) : null}
         {market.dataWarnings?.length ? (
           <div className="border border-ps-ink bg-ps-field px-5 py-4">
@@ -265,6 +295,7 @@ export const MarketDetailsPage = () => {
               ))}
             </dl>
             <p className="border-t border-ps-line px-5 py-4 text-[13px] leading-relaxed text-ps-muted">
+              {/* The track record sentence only appears once a backtest has scored this market. */}
               {marketAccuracy?.homeValueMape3m != null && marketAccuracy.rentMape3m != null ? (
                 <>
                   <span className="font-semibold text-ps-ink">Track record:</span> replayed on {market.city}’s history since{' '}
@@ -284,6 +315,7 @@ export const MarketDetailsPage = () => {
           </section>
         ) : null}
 
+        {/* Yearly rent-burden and vacancy chart, or a text snapshot when there is no history. */}
         {hasPressureHistory && market.yearly ? (
           <YearlyPressureChart data={market.yearly} />
         ) : (
@@ -291,8 +323,8 @@ export const MarketDetailsPage = () => {
             <ChartHeader eyebrow="Market pressure" title={hasRentBurden && hasVacancy ? 'Current snapshot only' : 'Census data pending'} />
             <p className="px-5 py-6 leading-relaxed text-ps-ink-2">
               {hasRentBurden && hasVacancy
-                ? `Rental vacancy ${fmtPct(metrics.vacancyRate)} and rent burden ${fmtPct(metrics.rentBurden)}. The Census does not publish yearly figures for this city, so no trend is charted.`
-                : 'Rental vacancy and rent burden are withheld until Census ACS data is loaded for this city.'}
+                ? `Rental vacancy ${fmtPct(metrics.vacancyRate)} and rent-to-income ${fmtPct(metrics.rentBurden)}. The Census does not publish yearly figures for this city, so no trend is charted.`
+                : 'Rental vacancy and rent-to-income are withheld until Census ACS data is loaded for this city.'}
             </p>
           </section>
         )}

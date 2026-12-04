@@ -1,3 +1,9 @@
+/**
+ * File: src/hooks/useDocumentTitle.ts
+ * Author: Asifur Rahman
+ * Purpose: Sets the browser tab title for each page.
+ */
+
 import { useEffect } from 'react'
 
 export const SITE_TITLE = 'PropSight · U.S. Housing Market Intelligence'

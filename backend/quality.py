@@ -1,3 +1,7 @@
+# File: backend/quality.py
+# Author: Asifur Rahman
+# Purpose: Data-quality checks that must pass before a refresh may change the live data.
+
 """Data-quality checks that run before a refresh is allowed to change the app.
 
 Errors block the refresh (nothing is written). Warnings are recorded in the

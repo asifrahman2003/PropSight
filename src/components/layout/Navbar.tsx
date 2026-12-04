@@ -1,3 +1,9 @@
+/**
+ * File: src/components/layout/Navbar.tsx
+ * Author: Asifur Rahman
+ * Purpose: Site header: rate ticker, navigation, search, Ask PropSight, account and the mobile menu.
+ */
+
 import { LogOut, Menu, Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
@@ -94,7 +100,7 @@ export function Navbar({ onOpenSearch }: { onOpenSearch: () => void }) {
               </span>
             ) : null}
           </div>
-          <div className="hidden gap-5 whitespace-nowrap text-ps-dark-muted md:flex">
+          <div className="hidden gap-5 whitespace-nowrap text-ps-dark-muted lg:flex">
             {stats.marketCount != null ? <span>{stats.marketCount} markets</span> : null}
             <span>{METRIC_COUNT} metrics</span>
             <span>

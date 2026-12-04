@@ -1,4 +1,10 @@
 /**
+ * File: src/data/metrics.ts
+ * Author: Asifur Rahman
+ * Purpose: The 12 per-city metrics PropSight publishes, grouped for display.
+ */
+
+/**
  * The per-city metrics PropSight actually publishes, grouped for the home page
  * and market dashboard. Codes are stable labels (M-01 … M-12).
  * Metro-level figures are each city's metro's Zillow numbers.
@@ -18,7 +24,7 @@ export const METRIC_GROUPS = [
     items: [
       { code: 'M-05', label: 'Typical rent', source: 'Zillow ZORI' },
       { code: 'M-06', label: 'Rent growth (YoY)', source: 'Zillow ZORI' },
-      { code: 'M-07', label: 'Rent burden', source: 'Census ACS' },
+      { code: 'M-07', label: 'Rent-to-income (median)', source: 'Census ACS' },
       { code: 'M-08', label: 'Rental vacancy', source: 'Census ACS' },
     ],
   },

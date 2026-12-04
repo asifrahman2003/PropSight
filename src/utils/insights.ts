@@ -1,3 +1,9 @@
+/**
+ * File: src/utils/insights.ts
+ * Author: Asifur Rahman
+ * Purpose: Plain-language signal badges for a market's figures.
+ */
+
 import type { Insight, MarketMetrics } from '../types/market'
 
 export const getMarketInsights = (metrics: MarketMetrics): Insight[] => {

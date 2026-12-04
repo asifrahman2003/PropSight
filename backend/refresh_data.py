@@ -1,3 +1,7 @@
+# File: backend/refresh_data.py
+# Author: Asifur Rahman
+# Purpose: The data refresh pipeline: download each source, check it, and apply everything at once or nothing.
+
 """Refresh PropSight's market data in one safe, repeatable step.
 
     npm run refresh:data               download, check, and apply

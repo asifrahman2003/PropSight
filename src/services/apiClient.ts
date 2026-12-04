@@ -1,3 +1,9 @@
+/**
+ * File: src/services/apiClient.ts
+ * Author: Asifur Rahman
+ * Purpose: HTTP client for the API: base URL, auth header and error handling.
+ */
+
 import { trackServerRequest } from './serverStatus'
 
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')

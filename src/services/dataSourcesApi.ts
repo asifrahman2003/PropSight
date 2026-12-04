@@ -1,3 +1,9 @@
+/**
+ * File: src/services/dataSourcesApi.ts
+ * Author: Asifur Rahman
+ * Purpose: API call for data pipeline status and coverage.
+ */
+
 import { mockMarkets } from '../data/mockMarkets'
 import { apiRequest, hasApiBaseUrl } from './apiClient'
 
@@ -45,6 +51,8 @@ export type DataSourceStatus = {
 
 export const dataSourcesApi = {
   getStatus: (): Promise<DataSourceStatus> => {
+    // In a build with no API configured, report the bundled mock catalogue
+    // and no pipeline runs, so the status page still renders.
     if (!hasApiBaseUrl) {
       return Promise.resolve({
         catalog: {
@@ -57,6 +65,8 @@ export const dataSourcesApi = {
       })
     }
 
+    // GET /data-sources: catalogue counts, per-source coverage and the latest
+    // pipeline runs.
     return apiRequest<DataSourceStatus>('/data-sources')
   },
 }

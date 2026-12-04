@@ -1,3 +1,9 @@
+/**
+ * File: src/context/watchlist.ts
+ * Author: Asifur Rahman
+ * Purpose: Saved-markets context type and the useWatchlist hook.
+ */
+
 import { createContext, useContext } from 'react'
 
 export type WatchlistContextValue = {

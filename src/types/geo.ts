@@ -1,3 +1,9 @@
+/**
+ * File: src/types/geo.ts
+ * Author: Asifur Rahman
+ * Purpose: TypeScript types for market coordinates and map features.
+ */
+
 export type GeoPoint = {
   latitude: number
   longitude: number

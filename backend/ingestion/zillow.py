@@ -1,3 +1,7 @@
+# File: backend/ingestion/zillow.py
+# Author: Asifur Rahman
+# Purpose: Parses Zillow Research CSV files (home values, rents, metro market speed) into observations.
+
 from __future__ import annotations
 
 import csv
@@ -8,6 +12,8 @@ from ingestion.models import IngestionResult, SourceObservation
 from ingestion.names import place_match_key
 
 
+# Zillow CSVs are "wide": one row per region and one column per month,
+# headed YYYY-MM-DD (month end) or YYYY-MM. Every other column is metadata.
 DATE_COLUMN_PATTERN = re.compile(r"^\d{4}-\d{2}(-\d{2})?$")
 
 
@@ -29,6 +35,8 @@ def parse_zillow_csv(
     regions: set[str] = set()
     notes: list[str] = []
 
+    # utf-8-sig strips a byte-order mark, which would otherwise end up glued
+    # to the first header name.
     with csv_path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
 
@@ -49,6 +57,7 @@ def parse_zillow_csv(
                 notes.append(f"Stopped after {limit_rows} rows by request.")
                 break
 
+            # Header names differ between Zillow files, so try several.
             region_name = first_value(row, ["RegionName", "Region", "City"])
             state = first_value(row, ["StateName", "State", "StateCode"])
             row_region_type = first_value(row, ["RegionType"]) or region_type
@@ -74,11 +83,15 @@ def parse_zillow_csv(
                 ):
                     continue
 
+            # Build a stable id when the file has none, so re-runs upsert the
+            # same rows instead of creating duplicates.
             if not region_id:
                 region_id = f"{row_region_type}:{state}:{region_name}".lower()
 
             regions.add(region_id)
 
+            # Unpivot: one observation per non-empty month cell. Early months
+            # are often blank for regions Zillow started tracking later.
             for date_column in date_columns:
                 value = parse_number(row.get(date_column, ""))
 
@@ -108,6 +121,7 @@ def parse_zillow_csv(
 
 
 def first_value(row: dict[str, str], candidates: list[str]) -> str:
+    """Return the first non-empty column among candidates, stripped, or ""."""
     for candidate in candidates:
         value = row.get(candidate)
 
@@ -118,6 +132,7 @@ def first_value(row: dict[str, str], candidates: list[str]) -> str:
 
 
 def parse_number(value: str | None) -> float | None:
+    """Parse a cell like "$412,300" to a float; blank or invalid gives None."""
     if value is None:
         return None
 
@@ -133,4 +148,5 @@ def parse_number(value: str | None) -> float | None:
 
 
 def normalize_date(value: str) -> str:
+    """Store every date as YYYY-MM-DD; a bare YYYY-MM becomes the 1st."""
     return value if len(value) == 10 else f"{value}-01"

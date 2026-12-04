@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/ExploreMarketsPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Explore page: search, filter, sort and pick markets to compare.
+ */
+
 import { Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -12,11 +18,15 @@ import { MAX_COMPARE } from '../lib/compare'
 import { marketsApi } from '../services/marketsApi'
 import type { MarketSummary } from '../types/market'
 
+// Rows revealed per "Load more" click. All matches are already in memory,
+// so this only limits how many are rendered.
 const PAGE_SIZE = 25
 
 type View = 'table' | 'cards' | 'map'
 type SortKey = 'rentToPrice' | 'homeValue' | 'rent' | 'homeGrowth' | 'population'
 
+// Each sort reads one number from a market. Most sort high to low; home value
+// and rent sort low to high, so the cheapest markets come first.
 const SORTS: { value: SortKey; label: string; read: (m: MarketSummary) => number; ascending?: boolean }[] = [
   { value: 'rentToPrice', label: 'Rent-to-price ↓', read: (m) => m.metrics.rentToPriceRatio },
   { value: 'homeGrowth', label: 'Home growth ↓', read: (m) => m.metrics.homeGrowthYoY },
@@ -26,6 +36,7 @@ const SORTS: { value: SortKey; label: string; read: (m: MarketSummary) => number
 ]
 
 const PRICE_CAPS = [200_000, 300_000, 400_000, 500_000, 750_000, 1_000_000]
+// Minimum rent-to-price ratios, in percent (annual rent / home value).
 const YIELD_FLOORS = [4, 5, 6, 7, 8]
 
 const selectClass =
@@ -35,6 +46,8 @@ export const ExploreMarketsPage = () => {
   useDocumentTitle('Explore markets')
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  // The committed search lives in the URL (?q=) so results can be shared and
+  // survive a refresh; draft is what the user is still typing.
   const query = searchParams.get('q') ?? ''
   const [draft, setDraft] = useState(query)
   const [markets, setMarkets] = useState<MarketSummary[]>([])
@@ -46,6 +59,8 @@ export const ExploreMarketsPage = () => {
   const [state, setState] = useState('')
   const [maxPrice, setMaxPrice] = useState(0)
   const [minYield, setMinYield] = useState(0)
+  // A text search defaults to population order so the best-known place with
+  // that name comes first; browsing defaults to the best rent-to-price.
   const [sort, setSort] = useState<SortKey>(query ? 'population' : 'rentToPrice')
   const [selected, setSelected] = useState<string[]>([])
   const { isSaved, toggleSavedMarket } = useWatchlist()
@@ -59,6 +74,9 @@ export const ExploreMarketsPage = () => {
     return () => clearTimeout(timer)
   }, [draft, query, setSearchParams])
 
+  // Fetch every match for the query (no limit); filters and sorting then run
+  // locally. Previous results stay on screen until the new ones arrive, and
+  // the cancelled flag drops responses for an outdated query.
   useEffect(() => {
     let cancelled = false
 
@@ -82,8 +100,10 @@ export const ExploreMarketsPage = () => {
     }
   }, [query, reloadKey])
 
+  // The state dropdown only lists states present in the current results.
   const states = useMemo(() => [...new Set(markets.map((market) => market.state))].sort(), [markets])
 
+  // Client-side filters. A value of 0 or '' means "any" and skips that filter.
   const filtered = useMemo(() => {
     const rule = SORTS.find((option) => option.value === sort) ?? SORTS[0]
     return markets
@@ -95,11 +115,14 @@ export const ExploreMarketsPage = () => {
 
   const visible = filtered.slice(0, visibleCount)
   const filtersOn = Boolean(state || maxPrice || minYield)
+  // Names for the compare tray. Ids no longer in the results (after a new
+  // search) are skipped rather than shown blank.
   const selectedMarkets = selected
     .map((id) => markets.find((market) => market.id === id))
     .filter((market): market is MarketSummary => Boolean(market))
     .map((market) => ({ id: market.id, name: `${market.city}, ${market.state}` }))
 
+  // Adding is ignored once MAX_COMPARE markets are selected.
   const toggleSelect = (id: string) =>
     setSelected((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : current.length < MAX_COMPARE ? [...current, id] : current,
@@ -135,6 +158,7 @@ export const ExploreMarketsPage = () => {
             <Segmented<View>
               label="View"
               value={view}
+              // Map is a separate page, so choosing it navigates instead of switching view.
               onChange={(next) => (next === 'map' ? navigate('/map') : setView(next))}
               options={[
                 { value: 'table', label: 'Table' },
@@ -220,6 +244,7 @@ export const ExploreMarketsPage = () => {
         </div>
       ) : null}
 
+      {/* Results: table or card grid, both paged by visibleCount. */}
       {!loading && !error && filtered.length > 0 ? (
         view === 'table' ? (
           <MarketTable
@@ -259,6 +284,7 @@ export const ExploreMarketsPage = () => {
         )
       ) : null}
 
+      {/* Compare tray: lists the checked markets and links to the compare page. */}
       <CompareTray
         selected={selectedMarkets}
         onRemove={(id) => setSelected((current) => current.filter((item) => item !== id))}

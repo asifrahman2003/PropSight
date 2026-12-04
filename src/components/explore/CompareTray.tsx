@@ -1,3 +1,9 @@
+/**
+ * File: src/components/explore/CompareTray.tsx
+ * Author: Asifur Rahman
+ * Purpose: Sticky tray for the markets picked to compare.
+ */
+
 import { X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MAX_COMPARE } from '../../lib/compare'

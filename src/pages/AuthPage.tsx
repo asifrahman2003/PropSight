@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/AuthPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Sign-in and create-account pages.
+ */
+
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/layout/Navbar'
@@ -165,6 +171,11 @@ const AuthPage = ({ mode }: { mode: AuthMode }) => {
               >
                 {isRegister ? 'Sign in instead' : 'Create a free account'}
               </Link>
+              {/* Placeholder until social sign-in (Clerk) is wired up. */}
+              <p className="flex items-center justify-center gap-2 border border-dashed border-ps-line-strong px-4 py-3 text-center text-[13px] text-ps-muted">
+                <span className="ps-mono border border-ps-ink px-1.5 py-px text-[10px] tracking-[0.1em] text-ps-ink">SOON</span>
+                Sign in with Google and GitHub is coming soon.
+              </p>
               <p className="text-center text-[13px] text-ps-muted">
                 By continuing you agree to the{' '}
                 <Link to="/terms" className="underline underline-offset-2">

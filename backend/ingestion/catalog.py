@@ -1,3 +1,7 @@
+# File: backend/ingestion/catalog.py
+# Author: Asifur Rahman
+# Purpose: Builds catalog markets from Zillow city files, Census place geography and population.
+
 from __future__ import annotations
 
 import csv
@@ -25,6 +29,9 @@ def build_catalog_markets(
     estimate of at least ``min_population``. Results are ordered by Zillow's
     size rank, largest first, and capped at ``limit`` when it is set.
     """
+    # Index the rent file, Census places and populations up front, then
+    # stream the home value file and join each row on a normalised
+    # (city, state) key.
     zori_rows = read_zillow_rows(zori_path)
     gazetteer = read_gazetteer(gazetteer_path)
     population = read_population(population_path)
@@ -51,6 +58,8 @@ def build_catalog_markets(
                 default=None,
             )
 
+            # Skip cities missing any one source: no rent series, no Census
+            # coordinates or no population estimate.
             if not city or not state or zori_row is None or place is None:
                 continue
 
@@ -59,6 +68,7 @@ def build_catalog_markets(
 
             market = build_market(row, zori_row, place, population[place["GEOID"]])
 
+            # Two Zillow rows can slug to the same id; keep the first.
             if market is None or market["id"] in seen_ids:
                 continue
 
@@ -71,6 +81,7 @@ def build_catalog_markets(
 
 
 def read_zillow_rows(path: Path) -> dict[tuple[str, str], dict[str, str]]:
+    """Index a Zillow city CSV by place_match_key(city, state)."""
     rows: dict[tuple[str, str], dict[str, str]] = {}
 
     with path.open(newline="", encoding="utf-8-sig") as file:
@@ -85,6 +96,9 @@ def read_zillow_rows(path: Path) -> dict[tuple[str, str], dict[str, str]]:
 
 
 def read_gazetteer(path: Path) -> dict[tuple[str, str], list[dict[str, str]]]:
+    """Index Census Gazetteer places (pipe-delimited) by match key."""
+    # A list per key, because one state can have several places with the
+    # same name; build_catalog_markets picks between them.
     places: dict[tuple[str, str], list[dict[str, str]]] = {}
 
     with path.open(newline="", encoding="utf-8-sig") as file:
@@ -99,14 +113,19 @@ def read_population(path: Path) -> dict[str, int]:
     """Latest population estimate per place GEOID (state + place FIPS)."""
     populations: dict[str, int] = {}
 
+    # The Census estimates file is Latin-1, not UTF-8 (accented place names).
     with path.open(newline="", encoding="latin-1") as file:
         reader = csv.DictReader(file)
+        # Pick the newest POPESTIMATEyyyy column, so a new vintage needs no
+        # code change. The names compare correctly as strings.
         latest = max(
             (column for column in reader.fieldnames or [] if column.startswith("POPESTIMATE2")),
             default="POPESTIMATE2025",
         )
 
         for row in reader:
+            # Summary level 162 is an incorporated place; skip the state and
+            # other summary-level rows in the same file.
             if row.get("SUMLEV") != "162":
                 continue
 
@@ -122,6 +141,9 @@ def build_market(
     place: dict[str, str],
     population: int,
 ) -> dict[str, Any] | None:
+    """Assemble one market record, or None if Zillow has no usable figures."""
+    # Only months where both home value and rent exist are used, so the
+    # latest figures and the 12-month trend line up.
     home_series = extract_series(zhvi_row)
     rent_series = extract_series(zori_row)
     common_months = sorted(set(home_series) & set(rent_series))
@@ -141,6 +163,9 @@ def build_market(
     state = (zhvi_row.get("StateName") or zhvi_row.get("State") or "").strip()
     latitude = float(place["INTPTLAT"])
     longitude = float(place["INTPTLONG"])
+    # Approximate map bounds: treat the city's land area as a circle, widen
+    # it by 1.5x and clamp the radius to 5-35 miles. One degree of latitude
+    # is about 69 miles; a degree of longitude shrinks by cos(latitude).
     area = max(float(place.get("ALAND_SQMI") or 0), 1)
     radius_miles = max(5.0, min(35.0, math.sqrt(area / math.pi) * 1.5))
     latitude_delta = radius_miles / 69
@@ -182,6 +207,7 @@ def build_market(
             "typicalRent": rent,
             "homeGrowthYoY": calculate_growth(home_series, latest_month),
             "rentGrowthYoY": calculate_growth(rent_series, latest_month),
+            # Annual rent as a percent of home value (rent is monthly).
             "rentToPriceRatio": round((rent * 12 / home_value) * 100, 2),
         },
         "trend": [
@@ -196,6 +222,7 @@ def build_market(
 
 
 def extract_series(row: dict[str, str]) -> dict[str, float]:
+    """Map "YYYY-MM" to value for every non-empty date column in a row."""
     return {
         column[:7]: value
         for column, raw_value in row.items()
@@ -205,6 +232,8 @@ def extract_series(row: dict[str, str]) -> dict[str, float]:
 
 
 def calculate_growth(series: dict[str, float], latest_month: str) -> float:
+    """Year-over-year change in percent (4.1 means +4.1%)."""
+    # Falls back to 0 when the same month a year earlier is missing.
     year, month = (int(value) for value in latest_month.split("-"))
     prior_month = f"{year - 1:04d}-{month:02d}"
     prior_value = series.get(prior_month)
@@ -216,10 +245,12 @@ def calculate_growth(series: dict[str, float], latest_month: str) -> float:
 
 
 def slugify(value: str) -> str:
+    """Turn "St. Louis-MO" into "st-louis-mo" for use as a market id."""
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
 
 
 def parse_rank(value: str | None) -> int:
+    """Zillow SizeRank as an int; a missing or bad rank sorts last."""
     try:
         return int(value or 999999)
     except ValueError:

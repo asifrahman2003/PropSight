@@ -1,3 +1,9 @@
+/**
+ * File: src/components/layout/Footer.tsx
+ * Author: Asifur Rahman
+ * Purpose: Site footer: product, resources and legal links, release, credits and disclaimer.
+ */
+
 import { Link, useLocation } from 'react-router-dom'
 import { useSiteStats } from '../../hooks/useSiteStats'
 import { fmtDay } from '../../lib/format'
@@ -52,8 +58,8 @@ export function Footer() {
   return (
     <footer className="ps-sans w-full overflow-hidden bg-ps-ink pb-4 text-ps-dark-text">
       <div className="mx-auto flex max-w-[1360px] flex-col px-6 pt-14 md:px-10">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 border-b border-ps-dark-line pb-12 md:flex md:flex-wrap md:gap-12">
-          <div className="col-span-2 flex min-w-0 flex-col gap-[18px] md:flex-[2_1_320px]">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 border-b border-ps-dark-line pb-12 md:grid-cols-3 lg:flex lg:flex-nowrap lg:gap-12">
+          <div className="col-span-2 flex min-w-0 flex-col gap-[18px] md:col-span-3 lg:flex-[2_1_320px]">
             <Link to="/" aria-label="PropSight home" className="ps-focus flex items-center gap-2.5 text-white">
               <Logo dark />
               <span className="text-[19px] font-semibold tracking-[-0.02em]">PropSight</span>
@@ -72,7 +78,7 @@ export function Footer() {
           </div>
 
           {COLUMNS.map((column) => (
-            <nav key={column.title} aria-label={column.title} className={`flex min-w-0 flex-col gap-3.5 md:flex-[1_1_160px] ${column.title === 'Product' ? 'row-span-2 md:row-span-1' : ''}`}>
+            <nav key={column.title} aria-label={column.title} className={`flex min-w-0 flex-col gap-3.5 lg:flex-[1_1_160px] ${column.title === 'Product' ? 'row-span-2 md:row-span-1' : ''}`}>
               <span className="ps-mono text-xs uppercase tracking-[0.12em] text-ps-dark-muted">{column.title}</span>
               {column.links.map((link) =>
                 link.external ? (

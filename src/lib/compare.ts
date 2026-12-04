@@ -1,3 +1,9 @@
+/**
+ * File: src/lib/compare.ts
+ * Author: Asifur Rahman
+ * Purpose: Compare-page limits and reading market ids from a link.
+ */
+
 /** Most markets the Compare page lines up at once. */
 export const MAX_COMPARE = 4
 

@@ -1,3 +1,9 @@
+/**
+ * File: eslint.config.js
+ * Author: Asifur Rahman
+ * Purpose: ESLint rules for the TypeScript and React source.
+ */
+
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'

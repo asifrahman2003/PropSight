@@ -1,3 +1,9 @@
+/*
+ * File: src/styles/propsight-theme.css
+ * Author: Asifur Rahman
+ * Purpose: Design tokens for the instrument-panel theme, registered as Tailwind colours.
+ */
+
 /* PropSight redesign — "instrument panel" theme tokens.
    Import this once (e.g. in src/main.tsx after your Tailwind CSS).
    Fonts are loaded in index.html (see HANDOFF.md). */

@@ -1,3 +1,9 @@
+/**
+ * File: src/utils/mapLayers.ts
+ * Author: Asifur Rahman
+ * Purpose: Map layer definitions: metric, colour bands and labels.
+ */
+
 import type { MarketSummary } from '../types/market'
 import { percent } from './formatters'
 
@@ -51,8 +57,9 @@ export const mapMetricLayers: Record<MapMetricLayer, MapMetricConfig> = {
   },
   rentBurden: {
     key: 'rentBurden',
-    label: 'Rent burden',
-    description: 'Share of income the typical renter spends on rent; above 30% is considered burdened.',
+    label: 'Rent-to-income',
+    description:
+      'Median gross rent (rent plus utilities) as a percentage of renter household income (Census ACS B25071). Above 30% means the median renter household is cost-burdened.',
     getValue: (market) => market.metrics.rentBurden,
     isAvailable: (market) => market.dataCoverage?.rentBurden !== false,
     formatValue: (value) => percent(value, 1),

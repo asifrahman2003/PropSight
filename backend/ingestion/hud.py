@@ -1,3 +1,7 @@
+# File: backend/ingestion/hud.py
+# Author: Asifur Rahman
+# Purpose: Fetches HUD Fair Market Rent benchmarks by ZIP code (optional source, not shown on the site).
+
 from __future__ import annotations
 
 import json
@@ -15,6 +19,9 @@ def fetch_fair_market_rent_by_zip(
     year: int,
     access_token: str,
 ) -> dict[str, object]:
+    """Call the HUD FMR API for one ZIP and year and return the raw JSON."""
+    # HUD requires a personal bearer token; a 20 s timeout stops a hung
+    # request from stalling the whole ingest run.
     params = urlencode({"year": year})
     request = Request(
         f"{HUD_FMR_BASE_URL}/data/{zip_code}?{params}",
@@ -30,6 +37,10 @@ def build_hud_fmr_observations(
     zip_code: str,
     year: int,
 ) -> list[SourceObservation]:
+    """Turn a HUD response into one observation per bedroom count (0 to 4 BR)."""
+    # Rather than depend on one fixed path into the nested HUD response,
+    # flatten it and match each bedroom size against several known key
+    # spellings (fmr1, fmr_1, onebedroom...).
     flattened = flatten_payload(payload)
     bedroom_aliases = {
         "fair_market_rent_0br": ["fmr0", "fmr_0", "efficiency"],
@@ -45,6 +56,7 @@ def build_hud_fmr_observations(
     observations: list[SourceObservation] = []
 
     for metric, aliases in bedroom_aliases.items():
+        # First alias present wins; sizes with no usable value are skipped.
         raw_value = next(
             (
                 normalized_values[normalize_key(alias)]
@@ -66,6 +78,8 @@ def build_hud_fmr_observations(
                 region_name=zip_code.zfill(5),
                 region_type="zip",
                 state=state,
+                # FMRs are monthly rents in dollars, published once per fiscal
+                # year, so each is dated to 1 January of the year requested.
                 date=f"{year}-01-01",
                 value=value,
             )
@@ -81,6 +95,8 @@ def flatten_payload(
     value: object,
     prefix: str = "",
 ) -> dict[str, object]:
+    """Flatten nested dicts into dotted keys, e.g. {"a": {"b": 1}} -> {"a.b": 1}."""
+    # Lists are not expanded; they are kept as a single leaf value.
     if not isinstance(value, dict):
         return {prefix: value}
 
@@ -94,10 +110,14 @@ def flatten_payload(
 
 
 def normalize_key(value: str) -> str:
+    """Keep the last dotted segment, lower-cased, without "-" or "_"."""
+    # Dropping the parent path means two keys with the same leaf name collide;
+    # the later one in the payload wins.
     return value.rsplit(".", maxsplit=1)[-1].lower().replace("-", "").replace("_", "")
 
 
 def first_text_value(values: dict[str, object], keys: list[str]) -> str:
+    """Return the first non-blank string among keys, upper-cased, or ""."""
     for key in keys:
         value = values.get(normalize_key(key))
 
@@ -108,6 +128,7 @@ def first_text_value(values: dict[str, object], keys: list[str]) -> str:
 
 
 def parse_float(value: object) -> float | None:
+    """Accept numbers or strings like "$1,234"; anything else gives None."""
     if isinstance(value, (int, float)):
         return float(value)
 

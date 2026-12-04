@@ -1,3 +1,9 @@
+/**
+ * File: src/utils/calculatorLink.ts
+ * Author: Asifur Rahman
+ * Purpose: Builds calculator links pre-filled from a market or deal.
+ */
+
 import type { InvestmentInputs } from './investment'
 
 // Query parameter for each calculator input. The calculator reads these to

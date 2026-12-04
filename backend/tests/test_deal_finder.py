@@ -1,3 +1,7 @@
+# File: backend/tests/test_deal_finder.py
+# Author: Asifur Rahman
+# Purpose: Tests for the Deal Finder math, including parity with the site's calculator.
+
 from __future__ import annotations
 
 import sys

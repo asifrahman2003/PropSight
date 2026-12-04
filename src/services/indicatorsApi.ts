@@ -1,3 +1,9 @@
+/**
+ * File: src/services/indicatorsApi.ts
+ * Author: Asifur Rahman
+ * Purpose: API call for the latest mortgage rate.
+ */
+
 import { apiRequest, hasApiBaseUrl } from './apiClient'
 
 export type EconomicIndicator = {

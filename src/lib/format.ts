@@ -1,3 +1,9 @@
+/**
+ * File: src/lib/format.ts
+ * Author: Asifur Rahman
+ * Purpose: Number, money, change and date formatting, and the break-even rent formula.
+ */
+
 // Formatting helpers for the redesigned components.
 
 export const fmtUSD = (n: number, opts: { signed?: boolean } = {}) => {

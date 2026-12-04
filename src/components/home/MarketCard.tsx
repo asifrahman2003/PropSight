@@ -1,3 +1,9 @@
+/**
+ * File: src/components/home/MarketCard.tsx
+ * Author: Asifur Rahman
+ * Purpose: Market summary card used on the home and Explore pages.
+ */
+
 import { ArrowRight, Bookmark } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { changeColor, fmtChange, fmtPct, fmtUSD } from '../../lib/format'

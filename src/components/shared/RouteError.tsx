@@ -1,3 +1,9 @@
+/**
+ * File: src/components/shared/RouteError.tsx
+ * Author: Asifur Rahman
+ * Purpose: Error page for failed routes, including recovery after a new deploy.
+ */
+
 import { RefreshCw } from 'lucide-react'
 import { useEffect } from 'react'
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom'

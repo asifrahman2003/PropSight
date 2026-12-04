@@ -1,3 +1,7 @@
+# File: backend/ingestion/census.py
+# Author: Asifur Rahman
+# Purpose: Fetches and parses U.S. Census ACS data (rental vacancy, rent-to-income, property tax) for cities.
+
 from __future__ import annotations
 
 import json

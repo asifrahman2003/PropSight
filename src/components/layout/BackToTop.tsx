@@ -1,3 +1,9 @@
+/**
+ * File: src/components/layout/BackToTop.tsx
+ * Author: Asifur Rahman
+ * Purpose: Floating button that returns to the top of long pages.
+ */
+
 import { ArrowUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 

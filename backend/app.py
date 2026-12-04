@@ -1,3 +1,7 @@
+# File: backend/app.py
+# Author: Asifur Rahman
+# Purpose: Flask API: routes for markets, deals, forecasts, accounts, the AI analyst and site overview, plus CORS, rate limits and gzip.
+
 from __future__ import annotations
 
 import gzip

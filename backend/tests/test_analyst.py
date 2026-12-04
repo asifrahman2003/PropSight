@@ -1,3 +1,7 @@
+# File: backend/tests/test_analyst.py
+# Author: Asifur Rahman
+# Purpose: Tests for the AI analyst loop and its tools, using a scripted fake Claude client.
+
 """Tests for the AI analyst. A scripted fake client stands in for Claude, so
 these run offline and cost nothing."""
 

@@ -1,3 +1,9 @@
+/**
+ * File: src/components/ui/DocPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Template for document pages (Data sources, Methodology, Privacy, Terms).
+ */
+
 import { useEffect, useState, type ReactNode } from 'react'
 
 export type DocSection = { id: string; title: string; content: ReactNode }
@@ -42,7 +48,7 @@ export function DocPage({
 
   return (
     <div className="flex flex-col gap-10">
-      <header className="flex max-w-[820px] flex-col gap-3 border-b border-ps-ink pb-8">
+      <header className="flex max-w-[820px] flex-col gap-3 border-b border-ps-ink pb-8 xl:max-w-[1000px]">
         <span className="ps-eyebrow">{eyebrow}</span>
         <h1 className="text-[38px] font-semibold leading-none tracking-[-0.04em] md:text-[56px]">{title}</h1>
         {lede ? <p className="text-[17px] leading-normal text-ps-ink-2">{lede}</p> : null}

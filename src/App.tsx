@@ -1,3 +1,9 @@
+/**
+ * File: src/App.tsx
+ * Author: Asifur Rahman
+ * Purpose: Route table and app-wide providers (animation, accounts, saved markets).
+ */
+
 import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { RouteError } from './components/shared/RouteError'
@@ -7,6 +13,9 @@ import { AnimationProvider } from './context/AnimationProvider'
 import { AuthProvider } from './context/AuthProvider'
 import { WatchlistProvider } from './context/WatchlistContext'
 
+// Every page is lazy-loaded so each route ships as its own chunk and the
+// first load only downloads the page being visited. The .then() maps a named
+// export to the default export that React.lazy requires.
 const LandingPage = lazy(() =>
   import('./pages/LandingPage').then((module) => ({
     default: module.LandingPage,
@@ -88,10 +97,14 @@ const RegisterPage = lazy(() =>
   })),
 )
 
+// Shows a loader while a page chunk downloads. Pass padded for routes that
+// render outside the layout's usual page container.
 const withSuspense = (element: ReactNode, padded = false) => (
   <Suspense fallback={<PageLoader padded={padded} />}>{element}</Suspense>
 )
 
+// Pages inside AppLayout share the navbar and footer. RouteError catches
+// render errors and failed chunk loads for the whole subtree.
 const router = createBrowserRouter([
   {
     path: '/',
@@ -100,6 +113,8 @@ const router = createBrowserRouter([
     children: [
       {
         index: true,
+        // fullBleed tells AppLayout to skip its page container so the home
+        // page can draw its own full-width bands.
         handle: { fullBleed: true },
         element: withSuspense(<LandingPage />, true),
       },
@@ -170,6 +185,8 @@ const router = createBrowserRouter([
   },
 ])
 
+// Provider order matters: WatchlistProvider reads the signed-in user from
+// AuthProvider to decide between browser storage and the API.
 function App() {
   return (
     <AnimationProvider>

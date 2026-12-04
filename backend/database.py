@@ -1,3 +1,7 @@
+# File: backend/database.py
+# Author: Asifur Rahman
+# Purpose: Database layer: schema, migrations, market queries and serialization, accounts, saved markets, pipeline runs and data promotion.
+
 from __future__ import annotations
 
 import hashlib
@@ -1550,10 +1554,10 @@ def promote_census_observations(source: str = "census_acs") -> dict[str, Any]:
                     (
                         "rentBurden",
                         label,
-                        "Median gross rent as a percentage of household income "
-                        f"for renter households (table B25071), {survey}. Above "
-                        "30% is considered rent-burdened; the Census tops this "
-                        "measure out at 50%.",
+                        "Rent-to-income: median gross rent as a percentage of household "
+                        f"income for renter households (table B25071), {survey}. Above "
+                        "30% means the median renter household is cost-burdened; the Census tops "
+                        "this measure out at 50%.",
                         [],
                     )
                 )

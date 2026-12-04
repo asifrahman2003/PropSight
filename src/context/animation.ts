@@ -1,3 +1,9 @@
+/**
+ * File: src/context/animation.ts
+ * Author: Asifur Rahman
+ * Purpose: Animation settings type, defaults and the useAnimationSettings hook.
+ */
+
 import { createContext, useContext } from 'react'
 
 export type AnimationSettings = {
@@ -24,6 +30,9 @@ export type AnimationSettings = {
   }
 }
 
+// Durations and stagger delays are in milliseconds. The soft, standard and
+// emphasis easings use anime.js-style names (out(n) is an ease-out of power n);
+// chart uses a CSS keyword because Recharts expects one.
 export const defaultAnimationSettings: AnimationSettings = {
   reducedMotion: false,
   durations: {
@@ -48,6 +57,8 @@ export const defaultAnimationSettings: AnimationSettings = {
   },
 }
 
+// Defaults to full motion so components still work if rendered outside
+// AnimationProvider.
 export const AnimationContext = createContext<AnimationSettings>(
   defaultAnimationSettings,
 )

@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/MarketMapPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Map page: every market on a map with a ranked list.
+ */
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LeafletMarketMap } from '../components/map/LeafletMarketMap'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
@@ -65,7 +71,7 @@ export const MarketMapPage = () => {
       <PageHeader
         eyebrow="Market map"
         title="Every market, plotted."
-        lede="Pan, zoom and switch layers to see yield, rent growth, rental vacancy and rent burden across U.S. markets."
+        lede="Pan, zoom and switch layers to see yield, rent growth, rental vacancy and rent-to-income across U.S. markets."
       />
 
       {error ? <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} /> : null}

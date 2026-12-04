@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/DataSourcesPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Data sources page: where the data comes from, its coverage and freshness.
+ */
+
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
@@ -23,7 +29,7 @@ const METRIC_NAMES: Record<string, string> = {
   price_cut_share: 'Price-cut share (metro)',
   sale_to_list: 'Sale-to-list ratio (metro)',
   population: 'Population estimates',
-  acs: 'ACS 5-year (vacancy, rent burden, tax)',
+  acs: 'ACS 5-year (vacancy, rent-to-income, tax)',
   acs1: 'ACS 1-year, yearly since 2015',
   mortgageRate30: '30-year fixed rate (weekly)',
 }
@@ -149,6 +155,13 @@ export const DataSourcesPage = () => {
                 speed.
               </p>
               <SourceTable rows={rowsFor('zillow')} />
+              <p>
+                Check a figure at the source:{' '}
+                <a href="https://www.zillow.com/research/data/" target="_blank" rel="noreferrer">
+                  Zillow Research data
+                </a>{' '}
+                (ZHVI and ZORI, “City” geography; market speed under “Metro &amp; U.S.”).
+              </p>
             </>
           ),
         },
@@ -158,11 +171,22 @@ export const DataSourcesPage = () => {
           content: (
             <>
               <p>
-                The American Community Survey supplies rental vacancy, rent burden (table B25071) and the effective property tax rate
+                The American Community Survey supplies rental vacancy, rent-to-income (table B25071) and the effective property tax rate
                 for every city; the 1-year survey adds yearly history since 2015 for cities of 65,000+. City population comes from
                 the Census Population Estimates program.
               </p>
               <SourceTable rows={rowsFor('census')} />
+              <p>
+                Check a figure at the source:{' '}
+                <a href="https://data.census.gov/" target="_blank" rel="noreferrer">
+                  data.census.gov
+                </a>{' '}
+                (tables B25071 rent-to-income, B25004 and B25003 vacancy, B25103 and B25077 property tax) and{' '}
+                <a href="https://www.census.gov/programs-surveys/popest.html" target="_blank" rel="noreferrer">
+                  Census population estimates
+                </a>
+                .
+              </p>
             </>
           ),
         },
@@ -176,6 +200,17 @@ export const DataSourcesPage = () => {
                 Louis Fed’s copy (FRED) as a fallback. The calculator and Deal Finder start from this rate.
               </p>
               <SourceTable rows={rowsFor('fred')} />
+              <p>
+                Check a figure at the source:{' '}
+                <a href="https://www.freddiemac.com/pmms" target="_blank" rel="noreferrer">
+                  Freddie Mac PMMS
+                </a>{' '}
+                or{' '}
+                <a href="https://fred.stlouisfed.org/series/MORTGAGE30US" target="_blank" rel="noreferrer">
+                  FRED MORTGAGE30US
+                </a>
+                .
+              </p>
             </>
           ),
         },

@@ -1,3 +1,9 @@
+/**
+ * File: src/components/layout/ServerWakeNotice.tsx
+ * Author: Asifur Rahman
+ * Purpose: Notice shown while the free API host wakes from sleep.
+ */
+
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { serverStatus } from '../../services/serverStatus'
 import { Container } from '../ui/primitives'

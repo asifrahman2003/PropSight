@@ -1,3 +1,7 @@
+# File: backend/ingestion/population.py
+# Author: Asifur Rahman
+# Purpose: Reads U.S. Census city population estimates.
+
 """U.S. Census Bureau city population estimates (Population Estimates Program).
 
 These are the official yearly July 1 population estimates for incorporated

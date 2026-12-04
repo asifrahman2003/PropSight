@@ -1,3 +1,9 @@
+/**
+ * File: src/components/charts/HistoryCharts.tsx
+ * Author: Asifur Rahman
+ * Purpose: Long-term charts: a market's home value and rent, and the 30-year mortgage rate.
+ */
+
 import { useEffect, useMemo, useState } from 'react'
 import {
   CartesianGrid,

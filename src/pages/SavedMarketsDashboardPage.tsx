@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/SavedMarketsDashboardPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Saved page: saved markets and calculator scenarios.
+ */
+
 import { X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -20,15 +26,21 @@ export const SavedMarketsDashboardPage = () => {
   useDocumentTitle('Saved')
   const { savedMarketIds, toggleSavedMarket, loadingSavedMarkets, savedMarketsError, reloadSavedMarkets } = useWatchlist()
   const { user } = useAuth()
+  // Calculator scenarios always live in localStorage, even when signed in.
   const scenarios = useSavedScenarios()
+  // The active tab is kept in the URL (?tab=scenarios) so it can be linked to.
   const [searchParams, setSearchParams] = useSearchParams()
   const tab: Tab = searchParams.get('tab') === 'scenarios' ? 'scenarios' : 'markets'
   const [markets, setMarkets] = useState<MarketData[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  // A watchlist sync error takes priority over a market detail fetch error.
   const combinedError = savedMarketsError ?? error
 
+  // Fetch full details for each saved id once the watchlist has loaded. This
+  // re-runs on every save or remove; the cancelled flag drops stale results.
+  // One failed market fails the whole batch and shows the retry state.
   useEffect(() => {
     if (loadingSavedMarkets) return
     let cancelled = false
@@ -72,6 +84,7 @@ export const SavedMarketsDashboardPage = () => {
       />
       </div>
 
+      {/* Guest notice: saved markets stay in this browser until the user signs in. */}
       {hasApiBaseUrl && !user && tab === 'markets' ? (
         <div className="flex flex-wrap items-center justify-between gap-4 border border-dashed border-ps-ink px-5 py-4">
           <p className="text-[15px] text-ps-ink-2">
@@ -88,6 +101,7 @@ export const SavedMarketsDashboardPage = () => {
           <ErrorState
             message={combinedError}
             onRetry={() => {
+              // Retry both the watchlist sync and the per-market fetch.
               reloadSavedMarkets()
               setReloadKey((key) => key + 1)
             }}
@@ -104,6 +118,7 @@ export const SavedMarketsDashboardPage = () => {
           <section className="border border-ps-ink bg-ps-surface">
             <div className="ps-mono flex flex-wrap items-center justify-between gap-3 border-b border-ps-ink px-5 py-3 text-xs uppercase tracking-[0.12em]">
               <span>Saved markets · {shown.length}</span>
+              {/* Compare takes at most 4 markets (MAX_COMPARE), so link the first 4. */}
               {shown.length >= 2 ? (
                 <Link
                   to={`/compare?markets=${shown.slice(0, 4).map((market) => market.id).join(',')}`}
@@ -150,9 +165,11 @@ export const SavedMarketsDashboardPage = () => {
           </section>
         )
       ) : (
+        // Scenarios tab
         <section className="flex flex-col gap-3">
           <p className="text-sm text-ps-muted">Scenarios are saved in this browser from the calculator.</p>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {/* Scenarios are stored newest first, so count down to keep SCN-01 as the oldest. */}
             {scenarios.map((scenario, index) => (
               <ScenarioCard key={scenario.id} scenario={scenario} code={`SCN-${String(scenarios.length - index).padStart(2, '0')}`} />
             ))}
@@ -191,6 +208,8 @@ function EmptyState({ title, body, action }: { title: string; body: string; acti
 
 function ScenarioCard({ scenario, code }: { scenario: SavedScenario; code: string }) {
   const { inputs } = scenario
+  // Only the inputs are stored; results are recalculated on render, so they
+  // always reflect the current calculator formulas.
   const results = calculateInvestment(inputs, scenario.loanTermYears)
   const negative = results.monthlyCashFlow < 0
 

@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/TermsOfServicePage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Terms of service page.
+ */
+
 import { DocPage, Note } from '../components/ui/DocPage'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 

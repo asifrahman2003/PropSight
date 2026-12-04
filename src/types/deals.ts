@@ -1,3 +1,9 @@
+/**
+ * File: src/types/deals.ts
+ * Author: Asifur Rahman
+ * Purpose: TypeScript types for Deal Finder requests and results.
+ */
+
 export type DealSort = 'cashOnCash' | 'cashFlow' | 'capRate'
 
 export type DealSearch = {

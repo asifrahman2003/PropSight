@@ -1,3 +1,9 @@
+/**
+ * File: src/types/market.ts
+ * Author: Asifur Rahman
+ * Purpose: TypeScript types for markets, history, forecasts and the site overview.
+ */
+
 import type { MarketGeo } from './geo'
 
 export type TrendPoint = {

@@ -1,3 +1,7 @@
+# File: backend/record_examples.py
+# Author: Asifur Rahman
+# Purpose: Records real analyst answers for the Ask page's suggested questions.
+
 """Record real analyst answers for the Ask page's example questions.
 
     npm run record:examples          (needs ANTHROPIC_API_KEY; about $0.01-0.02)

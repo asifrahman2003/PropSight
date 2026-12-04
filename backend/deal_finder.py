@@ -1,3 +1,7 @@
+# File: backend/deal_finder.py
+# Author: Asifur Rahman
+# Purpose: Deal Finder: models buying and renting a typical home in every city and ranks the results.
+
 """Rank markets by how a typical rental property there would perform.
 
 Each market is modeled as buying a typical home (Zillow ZHVI) and renting it

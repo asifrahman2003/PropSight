@@ -1,3 +1,9 @@
+/**
+ * File: src/data/mockMarkets.ts
+ * Author: Asifur Rahman
+ * Purpose: Small offline sample of markets used when the API is unavailable.
+ */
+
 import type { MarketData } from '../types/market'
 import type { GeoBounds, MarketGeo } from '../types/geo'
 

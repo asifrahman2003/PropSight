@@ -1,4 +1,10 @@
 /**
+ * File: src/pages/AskPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Ask PropSight: chat with the AI analyst, with live lookups, saved answers and quotas.
+ */
+
+/**
  * Ask PropSight — the AI analyst (/ask).
  *
  * Answers stream from POST /agent/chat (backend/analyst.py): each data lookup
@@ -11,6 +17,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { AskMark } from '../components/layout/Navbar'
+import { StableLabel } from '../components/ui/StableLabel'
 import recordedExamples from '../data/analystExamples.json'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { fmtDay } from '../lib/format'
@@ -779,7 +786,7 @@ function AnalystTurn({ turn }: { turn: AssistantTurn }) {
             className="ps-focus flex h-10 items-center gap-2 border border-ps-line-strong px-3.5 text-sm hover:border-ps-ink"
           >
             {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-            {copied ? 'Copied' : 'Copy answer'}
+            <StableLabel active={copied} idle="Copy answer" done="Copied" />
           </button>
           {turn.costUsd != null && !turn.error ? (
             <span className="ps-mono text-xs text-ps-muted">

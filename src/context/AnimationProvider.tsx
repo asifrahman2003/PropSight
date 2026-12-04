@@ -1,3 +1,9 @@
+/**
+ * File: src/context/AnimationProvider.tsx
+ * Author: Asifur Rahman
+ * Purpose: Provides animation timings, honouring the reduced-motion setting.
+ */
+
 import { useEffect, useMemo, useState, type PropsWithChildren } from 'react'
 import {
   AnimationContext,
@@ -5,6 +11,7 @@ import {
   type AnimationSettings,
 } from './animation'
 
+// Read the OS setting synchronously so the first render already respects it.
 const getInitialReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -12,6 +19,8 @@ const getInitialReducedMotion = () =>
 export const AnimationProvider = ({ children }: PropsWithChildren) => {
   const [reducedMotion, setReducedMotion] = useState(getInitialReducedMotion)
 
+  // Follow live changes to the setting while the page is open. The cleanup
+  // removes the listener so it does not leak on unmount.
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -30,6 +39,8 @@ export const AnimationProvider = ({ children }: PropsWithChildren) => {
     () => ({
       ...defaultAnimationSettings,
       reducedMotion,
+      // With reduced motion every duration drops to 0 ms, so components can
+      // keep the same animation code and it simply finishes instantly.
       durations: {
         ...defaultAnimationSettings.durations,
         ...(reducedMotion

@@ -1,3 +1,9 @@
+/**
+ * File: src/components/shared/AsyncState.tsx
+ * Author: Asifur Rahman
+ * Purpose: Shared loading skeleton and error panel.
+ */
+
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 
 type LoadingStateProps = {

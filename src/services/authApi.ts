@@ -1,3 +1,9 @@
+/**
+ * File: src/services/authApi.ts
+ * Author: Asifur Rahman
+ * Purpose: API calls for accounts: sign up, sign in, current user and sign out.
+ */
+
 import {
   apiRequest,
   clearStoredAuthToken,
@@ -26,6 +32,8 @@ export type RegisterInput = LoginInput & {
   name: string
 }
 
+// Accounts only exist on the Flask API. When no API is configured, fail with
+// a message that tells developers how to start it and visitors to retry.
 const requireApi = () => {
   if (!hasApiBaseUrl) {
     throw new Error(
@@ -36,6 +44,8 @@ const requireApi = () => {
   }
 }
 
+// Saves the bearer token to localStorage; apiRequest attaches it to every
+// later call as an Authorization header.
 const persistAuthResponse = (response: AuthResponse) => {
   storeAuthToken(response.token)
   return response.user
@@ -60,6 +70,7 @@ export const authApi = {
     return persistAuthResponse(response)
   },
 
+  // Returns the user that owns the stored token; fails if it has expired.
   me: async () => {
     requireApi()
     const response = await apiRequest<{ user: AuthUser }>('/auth/me')

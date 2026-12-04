@@ -1,3 +1,9 @@
+/**
+ * File: src/lib/provenance.ts
+ * Author: Asifur Rahman
+ * Purpose: Formats a figure's source and date for display.
+ */
+
 import type { MetricProvenance } from '../types/market'
 
 /** When a figure is from: a month for Zillow and FRED, a year or year range for the Census. */

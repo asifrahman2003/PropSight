@@ -1,3 +1,9 @@
+/*
+ * File: src/index.css
+ * Author: Asifur Rahman
+ * Purpose: Global styles: Tailwind, base element rules, map styles and motion.
+ */
+
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap');
 @import 'tailwindcss';
 @import './styles/propsight-theme.css';

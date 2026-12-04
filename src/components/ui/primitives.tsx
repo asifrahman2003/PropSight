@@ -1,4 +1,10 @@
 /**
+ * File: src/components/ui/primitives.tsx
+ * Author: Asifur Rahman
+ * Purpose: Design-system building blocks: container, headers, panels, buttons, fields and controls.
+ */
+
+/**
  * Shared building blocks for every redesigned page.
  * Compare, Map, Deals, Saved, Market dashboard and the text pages are all built from these.
  */
@@ -25,7 +31,7 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-5">
-      <div className="flex max-w-[760px] flex-col gap-3">
+      <div className="flex max-w-[760px] flex-col gap-3 xl:max-w-[1000px]">
         <span className="ps-eyebrow">{eyebrow}</span>
         <h1 className="text-[38px] font-semibold leading-none tracking-[-0.04em] md:text-[56px]">{title}</h1>
         {lede && <p className="text-[17px] leading-normal text-ps-ink-2">{lede}</p>}

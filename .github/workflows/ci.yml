@@ -1,3 +1,7 @@
+# File: .github/workflows/ci.yml
+# Author: Asifur Rahman
+# Purpose: Continuous integration: type-check, lint and build the site, and run the backend tests on SQLite and Postgres.
+
 name: CI
 
 on:

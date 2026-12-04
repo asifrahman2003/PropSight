@@ -1,8 +1,15 @@
+/**
+ * File: src/pages/InvestmentCalculatorPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Investment calculator page.
+ */
+
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CalculatorResults, CalculatorResultsSkeleton } from '../components/calculator/CalculatorResults'
 import { Button, Field, FieldSection, PageHeader } from '../components/ui/primitives'
+import { StableLabel } from '../components/ui/StableLabel'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useSiteStats } from '../hooks/useSiteStats'
 import { fmtDay, fmtUSD } from '../lib/format'
@@ -185,10 +192,10 @@ export const InvestmentCalculatorPage = () => {
               actions={
                 <>
                   <Button variant="primary" size="lg" className="flex-1 border-0 border-r" onClick={saveScenario}>
-                    {savedNote ? 'Saved ✓' : 'Save scenario'}
+                    <StableLabel active={savedNote} idle="Save scenario" done="Saved ✓" />
                   </Button>
                   <Button variant="ghost" size="lg" className="flex-1 border-0 bg-ps-surface" onClick={() => void shareScenario()}>
-                    {copied ? 'Link copied' : 'Copy link'}
+                    <StableLabel active={copied} idle="Copy link" done="Link copied" />
                   </Button>
                 </>
               }

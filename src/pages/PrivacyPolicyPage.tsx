@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/PrivacyPolicyPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Privacy policy page.
+ */
+
 import { Link } from 'react-router-dom'
 import { DocPage, Note } from '../components/ui/DocPage'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'

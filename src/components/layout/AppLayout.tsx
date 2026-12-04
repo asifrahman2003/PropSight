@@ -1,3 +1,9 @@
+/**
+ * File: src/components/layout/AppLayout.tsx
+ * Author: Asifur Rahman
+ * Purpose: Page frame: navbar, notices, the routed page, footer, search popup and scroll handling.
+ */
+
 import { useCallback, useEffect, useState } from 'react'
 import { Outlet, ScrollRestoration, useLocation, useMatches } from 'react-router-dom'
 import { MarketCommandPalette } from '../market/MarketCommandPalette'

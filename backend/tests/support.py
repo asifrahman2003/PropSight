@@ -1,3 +1,7 @@
+# File: backend/tests/support.py
+# Author: Asifur Rahman
+# Purpose: Test helper that gives each test an empty SQLite file or Postgres schema.
+
 """Give each test an empty database, on SQLite or Postgres.
 
 With DATABASE_URL set (as in the Postgres CI job), each test gets its own

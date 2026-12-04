@@ -1,3 +1,9 @@
+/**
+ * File: src/services/dealsApi.ts
+ * Author: Asifur Rahman
+ * Purpose: API call for the Deal Finder.
+ */
+
 import type { DealSearch, DealsResponse } from '../types/deals'
 import { ApiError, apiRequest, hasApiBaseUrl } from './apiClient'
 

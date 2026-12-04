@@ -1,3 +1,9 @@
+/**
+ * File: scripts/dev.mjs
+ * Author: Asifur Rahman
+ * Purpose: Local development launcher that starts the Flask API and the Vite site together.
+ */
+
 // Starts the Flask API and the Vite frontend together, and stops both when
 // either one exits or you press Ctrl+C.
 import { spawn } from 'node:child_process'

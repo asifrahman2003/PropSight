@@ -1,3 +1,7 @@
+# File: backend/ingest_data.py
+# Author: Asifur Rahman
+# Purpose: Command-line tool to stage individual sources (Zillow, Census, HUD) and promote them into markets.
+
 from __future__ import annotations
 
 import argparse
@@ -23,7 +27,11 @@ from ingestion.hud import build_hud_fmr_observations, fetch_fair_market_rent_by_
 from ingestion.zillow import parse_zillow_csv
 
 
+# Ingestion is two-step on purpose: each source is first "staged" as raw rows
+# in source_observations, then "promote" copies matching values onto the
+# markets table the site reads. Staging one source never touches live data.
 def main() -> None:
+    """Parse the subcommand and run one ingestion step, printing a JSON report."""
     parser = argparse.ArgumentParser(
         description="Ingest public market data into PropSight SQLite staging tables."
     )
@@ -34,6 +42,8 @@ def main() -> None:
         help="Load a local Zillow Research wide CSV into source_observations.",
     )
     zillow_parser.add_argument("--csv", required=True, type=Path)
+    # zhvi and home_value are aliases (Zillow Home Value Index), as are zori
+    # and rent (Zillow Observed Rent Index).
     zillow_parser.add_argument(
         "--metric",
         required=True,
@@ -58,6 +68,7 @@ def main() -> None:
     census_parser.add_argument("--state-fips", required=True)
     census_parser.add_argument("--place-fips", required=True)
     census_parser.add_argument("--year", type=int, default=LATEST_ACS5_YEAR)
+    # Secrets default to environment variables so they stay out of shell history.
     census_parser.add_argument("--api-key", default=os.environ.get("CENSUS_API_KEY"))
 
     hud_parser = subparsers.add_parser(
@@ -87,9 +98,12 @@ def main() -> None:
     catalog_parser.add_argument("--limit", type=int, default=25)
 
     args = parser.parse_args()
+    # Creates the tables on a fresh database; safe to run every time.
     initialize_database()
 
     if args.command == "zillow":
+        # --replace clears this metric first, so regions dropped from a newer
+        # CSV don't linger as stale rows.
         deleted = (
             delete_source_observations("zillow", args.metric)
             if args.replace
@@ -100,6 +114,7 @@ def main() -> None:
             metric=args.metric,
             region_type=args.region_type,
             limit_rows=args.limit_rows,
+            # Lower-cased set of region filters; None loads every row.
             region_names=(
                 {
                     region.strip().lower()
@@ -128,6 +143,7 @@ def main() -> None:
                 api_key=args.api_key,
             )
         except Exception as error:
+            # Network and API errors exit with a readable message, not a traceback.
             raise SystemExit(f"Census ingestion failed: {error}") from error
         observations = build_acs_place_observations(payload)
         inserted = upsert_source_observations(observations)
@@ -139,6 +155,7 @@ def main() -> None:
         )
         return
 
+    # HUD FMR is optional: staged for reference but not shown on the site.
     if args.command == "hud-fmr":
         if not args.token:
             raise SystemExit("HUD token required. Set HUD_API_TOKEN or pass --token.")
@@ -165,10 +182,14 @@ def main() -> None:
         print(json.dumps(get_data_source_status(), indent=2))
         return
 
+    # Promotion runs every staged source in a fixed order (Zillow, Census ACS,
+    # population, HUD) and reports which markets changed.
     if args.command == "promote":
         print(json.dumps(promote_source_observations(), indent=2))
         return
 
+    # Adds new cities to the catalogue. --limit is clamped to 1-100 per run.
+    # Cities already in the catalogue only get their population refreshed.
     if args.command == "catalog":
         markets = build_catalog_markets(
             args.zhvi,

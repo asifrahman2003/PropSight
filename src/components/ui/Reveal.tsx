@@ -1,3 +1,9 @@
+/**
+ * File: src/components/ui/Reveal.tsx
+ * Author: Asifur Rahman
+ * Purpose: Fades content in the first time it scrolls into view.
+ */
+
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 /**

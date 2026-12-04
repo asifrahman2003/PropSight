@@ -1,3 +1,7 @@
+# File: .github/workflows/refresh-data.yml
+# Author: Asifur Rahman
+# Purpose: Weekly scheduled job that downloads, checks and applies fresh market data to the production database.
+
 name: Refresh market data
 
 # Weekly: Freddie Mac publishes the mortgage rate on Thursdays; Zillow and

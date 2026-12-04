@@ -1,3 +1,7 @@
+# File: backend/ingestion/names.py
+# Author: Asifur Rahman
+# Purpose: Matches the same city across Zillow and Census naming differences.
+
 """Match the same city across Zillow and Census, which spell names differently.
 
 Examples of pairs that must match:

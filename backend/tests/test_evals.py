@@ -1,3 +1,7 @@
+# File: backend/tests/test_evals.py
+# Author: Asifur Rahman
+# Purpose: Offline tests for the eval grader.
+
 """The eval grader, checked offline (the live run needs an API key)."""
 
 from __future__ import annotations

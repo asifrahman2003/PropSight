@@ -1,4 +1,10 @@
 /**
+ * File: src/utils/staleBuild.ts
+ * Author: Asifur Rahman
+ * Purpose: Recovers from loading an outdated build after a new deploy.
+ */
+
+/**
  * Recovering from a deploy while a visitor has the site open.
  *
  * Each build gives page code new file names. A tab opened before a deploy

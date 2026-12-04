@@ -1,3 +1,9 @@
+/**
+ * File: src/utils/marketLookup.ts
+ * Author: Asifur Rahman
+ * Purpose: Market lookup and search over the offline sample.
+ */
+
 import { mockMarkets } from '../data/mockMarkets'
 
 const normalize = (value: string) => value.trim().toLowerCase()

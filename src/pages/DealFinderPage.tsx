@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/DealFinderPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Deal Finder page: rank cities by rental return at today's mortgage rate.
+ */
+
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChartHeader } from '../components/charts/ChartParts'
@@ -26,6 +32,8 @@ type FormState = {
   sort: DealSort
 }
 
+// Missing params fall back to defaults (20% down, rank by cash-on-cash). An
+// unknown sort value in a hand-edited URL is ignored rather than sent on.
 const readForm = (params: URLSearchParams): FormState => ({
   maxPrice: params.get('maxPrice') ?? '',
   downPaymentPercent: params.get('downPaymentPercent') ?? '20',
@@ -35,6 +43,10 @@ const readForm = (params: URLSearchParams): FormState => ({
   sort: (SORT_OPTIONS.some((option) => option.value === params.get('sort')) ? params.get('sort') : 'cashOnCash') as DealSort,
 })
 
+// Converts form strings to the API query. Blank or unparseable numbers
+// become undefined so the API applies its own default (for the mortgage
+// rate, today's 30-year average). "$" and "," are stripped first.
+// Percent fields are whole percents (6.5 means 6.5%).
 const toSearch = (form: FormState): DealSearch => {
   const number = (value: string) =>
     value.trim() === '' || !Number.isFinite(Number(value.replace(/[$,]/g, ''))) ? undefined : Number(value.replace(/[$,]/g, ''))
@@ -66,8 +78,12 @@ export const DealFinderPage = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  // The URL is the source of truth for the last submitted search. Using its
+  // string form as the dependency re-runs the search only when it changes.
   const searchKey = searchParams.toString()
 
+  // Run the search for the current URL. The cancelled flag stops an older,
+  // slower response from replacing the results of a newer search.
   useEffect(() => {
     let cancelled = false
 
@@ -92,6 +108,8 @@ export const DealFinderPage = () => {
     }
   }, [searchKey, reloadKey])
 
+  // Submitting only writes the form to the URL (dropping blank fields); the
+  // effect above then performs the request.
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const params = new URLSearchParams()
@@ -105,6 +123,8 @@ export const DealFinderPage = () => {
   }
 
   const update = (key: keyof FormState) => (value: string) => setForm((current) => ({ ...current, [key]: value }))
+  // Read from the URL, not the form, so the heading matches the results shown
+  // even while the user edits the form.
   const sortLabel = SORT_OPTIONS.find((option) => option.value === readForm(searchParams).sort)?.label ?? ''
 
   return (
@@ -197,6 +217,7 @@ export const DealFinderPage = () => {
                 </span>{' '}
                 markets cash-flow with {response.assumptions.down_payment_percent}% down at{' '}
                 <span className="ps-mono">{fmtPct(response.assumptions.mortgage_rate_percent, 2)}</span> (
+                {/* Reformat the ISO date inside the rate source label for display. */}
                 {response.assumptions.mortgageRateSource.replace(/\d{4}-\d{2}-\d{2}/, (day) => fmtDay(day))}). Showing{' '}
                 {response.deals.length} of {response.matches} matches.
               </p>
@@ -247,6 +268,8 @@ export const DealFinderPage = () => {
 
 function DealRow({ deal, rank }: { deal: Deal; rank: number }) {
   const { inputs, results } = deal
+  // The API lists inputs it filled with a national default because the city
+  // had no Census figure; those get an asterisk.
   const estimated = (key: 'vacancyPercent' | 'propertyTaxRate') => (deal.estimatedInputs.includes(key) ? '*' : '')
 
   return (
@@ -282,6 +305,7 @@ function DealRow({ deal, rank }: { deal: Deal; rank: number }) {
         </div>
       </td>
       <td className="whitespace-nowrap px-5 py-4 text-right">
+        {/* Hand the exact modelled inputs to the calculator so the user can tweak them. */}
         <Link
           to={calculatorLink(
             {

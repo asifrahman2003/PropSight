@@ -1,3 +1,9 @@
+/**
+ * File: src/components/charts/ChartParts.tsx
+ * Author: Asifur Rahman
+ * Purpose: Small shared chart pieces: panel header, legend key and range switch.
+ */
+
 import type { ReactNode } from 'react'
 
 /** A legend entry drawn like the design: a short coloured bar and a label. */

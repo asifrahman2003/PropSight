@@ -1,3 +1,9 @@
+/**
+ * File: src/pages/MethodologyPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Methodology page: formulas, forecast accuracy and AI analyst evals.
+ */
+
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DocPage, Formula, Note } from '../components/ui/DocPage'
@@ -67,21 +73,22 @@ export const MethodologyPage = () => {
         },
         {
           id: 'pressure',
-          title: 'Rent burden & rental vacancy',
+          title: 'Rent-to-income & rental vacancy',
           content: (
             <>
               <p>Both come from the U.S. Census American Community Survey (ACS).</p>
               <ul>
                 <li>
-                  <strong>Rent burden:</strong> median gross rent as a share of renter household income (table B25071). Above 30% is
-                  considered rent-burdened.
+                  <strong>Rent-to-income:</strong> median gross rent (rent plus utilities) as a percentage of renter household income (table B25071). Above 30% is
+                  considered cost-burdened, so a city above 30% means its median renter household is burdened. This is
+                  not the share of renters who are burdened, a different Census measure.
                 </li>
                 <li>
                   <strong>Rental vacancy:</strong> homes vacant and for rent, divided by all rental homes (occupied, for rent, or rented
                   but not yet occupied).
                 </li>
                 <li>
-                  <strong>Which survey:</strong> rent burden and property tax use the latest 1-year survey where it covers the city
+                  <strong>Which survey:</strong> rent-to-income and property tax use the latest 1-year survey where it covers the city
                   (populations of 65,000+), else the 5-year survey. Vacancy uses the 5-year survey for every city, so all cities are
                   compared on the same basis.
                 </li>

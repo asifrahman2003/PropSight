@@ -1,3 +1,7 @@
+# File: backend/evals.py
+# Author: Asifur Rahman
+# Purpose: Evaluation suite for the AI analyst: asks real questions and grades the answers against the database.
+
 """Evals for the AI analyst: real questions, graded against the database.
 
     npm run eval:analyst                (needs ANTHROPIC_API_KEY; about $0.05)

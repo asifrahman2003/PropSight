@@ -1,3 +1,9 @@
+/**
+ * File: src/utils/investment.ts
+ * Author: Asifur Rahman
+ * Purpose: Investment math shared by the calculator and saved scenarios.
+ */
+
 export type InvestmentInputs = {
   purchasePrice: number
   downPaymentPercent: number

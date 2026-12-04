@@ -1,14 +1,22 @@
+/**
+ * File: src/pages/CompareMarketsPage.tsx
+ * Author: Asifur Rahman
+ * Purpose: Compare page: up to four markets side by side, with charts and export.
+ */
+
 import { Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { Button, Panel, PageHeader } from '../components/ui/primitives'
+import { StableLabel } from '../components/ui/StableLabel'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { MAX_COMPARE, parseCompareIds } from '../lib/compare'
 import { changeColor, fmtChange, fmtPct, fmtUSD } from '../lib/format'
 import { marketsApi } from '../services/marketsApi'
 import type { MarketSummary } from '../types/market'
 
+// Shown when the URL names no markets, so the page never opens empty.
 const DEFAULT_IDS = ['phoenix-az', 'dallas-tx']
 const SUGGESTIONS_SHOWN = 7
 const ROWS_COLLAPSED = 4
@@ -22,16 +30,21 @@ type Row = {
   signed?: boolean
 }
 
+// True unless the source is explicitly marked missing for this city. Rows
+// that read a missing source return null, which renders as "No data".
 const has = (market: MarketSummary, key: 'vacancyRate' | 'rentBurden' | 'marketSpeed' | 'propertyTax') =>
   market.dataCoverage?.[key] !== false
 
+// Row order matters: the first ROWS_COLLAPSED rows are the "key metrics"
+// shown before the user expands the table. Percent values are already in
+// percent units (6.2 means 6.2%).
 const ROWS: Row[] = [
   { label: 'Typical home value', read: (m) => m.metrics.typicalHomeValue, format: fmtUSD },
   { label: 'Typical rent', read: (m) => m.metrics.typicalRent, format: (v) => `${fmtUSD(v)}/mo` },
   { label: 'Home value growth (YoY)', read: (m) => m.metrics.homeGrowthYoY, format: fmtChange, better: 'high', signed: true },
   { label: 'Rent-to-price ratio', read: (m) => m.metrics.rentToPriceRatio, format: fmtPct, better: 'high' },
   { label: 'Rent growth (YoY)', read: (m) => m.metrics.rentGrowthYoY, format: fmtChange, better: 'high', signed: true },
-  { label: 'Rent burden', read: (m) => (has(m, 'rentBurden') ? m.metrics.rentBurden : null), format: fmtPct, better: 'low' },
+  { label: 'Rent-to-income', read: (m) => (has(m, 'rentBurden') ? m.metrics.rentBurden : null), format: fmtPct, better: 'low' },
   { label: 'Rental vacancy', read: (m) => (has(m, 'vacancyRate') ? m.metrics.vacancyRate : null), format: fmtPct, better: 'low' },
   { label: 'Property tax rate', read: (m) => (has(m, 'propertyTax') ? m.propertyTaxRate ?? null : null), format: (v) => fmtPct(v, 2), better: 'low' },
   { label: 'Population', read: (m) => m.population, format: (v) => Math.round(v).toLocaleString('en-US') },
@@ -40,6 +53,9 @@ const ROWS: Row[] = [
   { label: 'Sale-to-list ratio (metro)', read: (m) => (has(m, 'marketSpeed') ? m.marketSpeed?.saleToListRatio ?? null : null), format: fmtPct },
 ]
 
+// Index of the market with the best value for this row, or -1 when the row
+// has no direction, fewer than two markets are shown, or the best is tied.
+// Markets with no data are skipped.
 const leaderIndex = (row: Row, markets: MarketSummary[]) => {
   if (!row.better || markets.length < 2) return -1
   const values = markets.map(row.read)
@@ -53,6 +69,9 @@ const leaderIndex = (row: Row, markets: MarketSummary[]) => {
   return values.filter((value) => value === values[best]).length > 1 ? -1 : best
 }
 
+// One row per metric, one column per market. Values are raw numbers rounded
+// to 2 decimals (not the formatted display strings) so spreadsheets read them
+// as numbers; fields containing quotes, commas or newlines are quoted per RFC 4180.
 const toCsv = (markets: MarketSummary[]) => {
   const escape = (text: string) => (/[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text)
   const header = ['Metric', ...markets.map((m) => `${m.city}, ${m.state}`)]
@@ -66,6 +85,8 @@ const toCsv = (markets: MarketSummary[]) => {
 export const CompareMarketsPage = () => {
   useDocumentTitle('Compare markets')
   const [searchParams, setSearchParams] = useSearchParams()
+  // The selection lives in the URL (?markets=a,b) so a comparison can be
+  // shared; parseCompareIds de-duplicates and caps it at MAX_COMPARE.
   const linked = parseCompareIds(searchParams.get('markets'))
   const selectedIds = linked.length ? linked : DEFAULT_IDS
   const [allMarkets, setAllMarkets] = useState<MarketSummary[]>([])
@@ -76,6 +97,8 @@ export const CompareMarketsPage = () => {
   const [showAllRows, setShowAllRows] = useState(false)
   const [copied, setCopied] = useState(false)
 
+  // Load the full market list once. It feeds both the picker suggestions and
+  // the selected markets, so changing the selection needs no new request.
   useEffect(() => {
     let cancelled = false
 
@@ -99,6 +122,7 @@ export const CompareMarketsPage = () => {
   }, [reloadKey])
 
   const byId = useMemo(() => new Map(allMarkets.map((market) => [market.id, market])), [allMarkets])
+  // Unknown ids in the URL are dropped silently.
   const selected = selectedIds.map((id) => byId.get(id)).filter((market): market is MarketSummary => Boolean(market))
   const full = selected.length >= MAX_COMPARE
 
@@ -109,6 +133,7 @@ export const CompareMarketsPage = () => {
     .filter((market) => !findText || `${market.city} ${market.state}`.toLowerCase().includes(findText))
     .slice(0, SUGGESTIONS_SHOWN)
 
+  // replace: true keeps picker clicks out of the browser back history.
   const setSelection = (ids: string[]) => setSearchParams({ markets: ids.join(',') }, { replace: true })
   const add = (id: string) => {
     if (!full) setSelection([...selectedIds, id])
@@ -119,10 +144,13 @@ export const CompareMarketsPage = () => {
   const copyLink = async () => {
     const url = `${window.location.origin}/compare?markets=${selectedIds.join(',')}`
     await navigator.clipboard.writeText(url)
+    // Show "Link copied" for 1.5 s, then revert the button label.
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
 
+  // Download in the browser via a temporary object URL; nothing goes to the
+  // server. The URL is revoked straight after the click to free the blob.
   const exportCsv = () => {
     const blob = new Blob([toCsv(selected)], { type: 'text/csv' })
     const link = document.createElement('a')
@@ -139,11 +167,11 @@ export const CompareMarketsPage = () => {
       <PageHeader
         eyebrow="Market comparison"
         title="Compare up to four markets."
-        lede="Line up yield, growth, rent burden and vacancy to spot stronger rental and investment setups."
+        lede="Line up yield, growth, rent-to-income and vacancy to spot stronger rental and investment setups."
         aside={
           <div className="flex gap-2.5">
             <Button onClick={() => void copyLink()} disabled={selected.length === 0}>
-              {copied ? 'Link copied' : 'Copy link'}
+              <StableLabel active={copied} idle="Copy link" done="Link copied" />
             </Button>
             <Button variant="dark" onClick={exportCsv} disabled={selected.length === 0}>
               Export CSV
@@ -231,6 +259,7 @@ export const CompareMarketsPage = () => {
                     </thead>
                     <tbody>
                       {rows.map((row) => {
+                        // The leading cell gets a tint and a LEADS tag.
                         const leader = leaderIndex(row, selected)
                         return (
                           <tr key={row.label} className="border-b border-ps-line">
@@ -306,6 +335,8 @@ function BarRow({ name, children, value, valueClass = '' }: { name: string; chil
   )
 }
 
+// Growth can be negative, so bars grow left or right from a centre zero line.
+// Width is a percent of the half-track (50% equals the scale maximum).
 function DivergingBars({ markets }: { markets: MarketSummary[] }) {
   const values = markets.map((market) => market.metrics.homeGrowthYoY)
   // Symmetric scale, rounded up to a whole 4%.
@@ -344,6 +375,7 @@ function DivergingBars({ markets }: { markets: MarketSummary[] }) {
 
 function YieldBars({ markets }: { markets: MarketSummary[] }) {
   const values = markets.map((market) => market.metrics.rentToPriceRatio)
+  // Axis runs from 0 to at least 10%, rounded up to the next 5% if a market exceeds it.
   const scale = Math.max(10, Math.ceil(Math.max(...values) / 5) * 5)
   const top = Math.max(...values)
 

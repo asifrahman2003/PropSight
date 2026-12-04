@@ -1,3 +1,9 @@
+/**
+ * File: src/components/explore/MarketTable.tsx
+ * Author: Asifur Rahman
+ * Purpose: Explore page table of markets with compare checkboxes.
+ */
+
 import { Link } from 'react-router-dom'
 import { changeColor, fmtChange, fmtPct, fmtUSD } from '../../lib/format'
 import type { MarketSummary } from '../../types/market'
@@ -13,10 +19,13 @@ type Props = {
 }
 
 export function MarketTable({ markets, total, selectedIds, onToggleSelect, onLoadMore }: Props) {
+  // Once the compare tray is full, unchecked boxes are disabled; checked ones
+  // stay enabled so the user can still remove a market.
   const full = selectedIds.length >= MAX_COMPARE
 
   return (
     <div className="border border-ps-ink bg-ps-surface">
+      {/* Fixed minimum width with horizontal scroll, so columns never squash on phones. */}
       <div className="thin-scrollbar relative overflow-x-auto">
         <table className="w-full min-w-[980px] border-collapse text-[15px]">
           <thead>
@@ -62,6 +71,7 @@ export function MarketTable({ markets, total, selectedIds, onToggleSelect, onLoa
                   <td className={`ps-mono px-4 py-[18px] text-right ${changeColor(metrics.homeGrowthYoY)}`}>
                     {fmtChange(metrics.homeGrowthYoY)}
                   </td>
+                  {/* Metrics arrive already in percent (7.2 means 7.2%). The gauge fills against a 10% ceiling. */}
                   <td className="px-4 py-[18px]">
                     <div className="flex items-center gap-3">
                       <span className="ps-mono w-11">{fmtPct(metrics.rentToPriceRatio)}</span>
@@ -83,6 +93,7 @@ export function MarketTable({ markets, total, selectedIds, onToggleSelect, onLoa
         <span>
           Showing {markets.length} of {total}
         </span>
+        {/* The parent pages through results; the button hides once everything is loaded. */}
         {onLoadMore && markets.length < total ? (
           <button
             type="button"

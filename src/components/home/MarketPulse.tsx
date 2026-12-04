@@ -1,3 +1,9 @@
+/**
+ * File: src/components/home/MarketPulse.tsx
+ * Author: Asifur Rahman
+ * Purpose: Home page Market pulse: national medians, the rent-to-price distribution and the forecast track record.
+ */
+
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'

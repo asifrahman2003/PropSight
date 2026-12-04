@@ -1,3 +1,9 @@
+/**
+ * File: src/services/marketsApi.ts
+ * Author: Asifur Rahman
+ * Purpose: API calls for markets, comparisons, forecasts, history, overview and saved markets, with offline fallbacks.
+ */
+
 import { mockMarkets } from '../data/mockMarkets'
 import type {
   BacktestSummary,
@@ -52,8 +58,13 @@ type ListMarketsOptions = {
 const fallbackMarketById = (marketId: string) =>
   mockMarkets.find((market) => market.id === marketId)
 
+// Same key WatchlistContext uses, so the offline API and the guest
+// watchlist read and write one shared list.
 const SAVED_MARKETS_KEY = 'propsight.watchlist'
 
+// Every call below has a real API request and an offline fallback built from
+// the bundled mock markets. The fallback is only used when no API base URL is
+// configured; a failing API still throws so the UI can show the error.
 const withMockFallback = async <ResponseBody>(
   request: () => Promise<ResponseBody>,
   fallback: () => ResponseBody,
@@ -66,6 +77,8 @@ const withMockFallback = async <ResponseBody>(
 }
 
 export const marketsApi = {
+  // GET /markets?q=&limit=: ranked market summaries plus search metadata
+  // (match counts, suggestions, available filters).
   listMarkets: (query = '', options: ListMarketsOptions = {}) =>
     withMockFallback(
       () =>
@@ -75,6 +88,7 @@ export const marketsApi = {
       () => searchFallback(query, options),
     ),
 
+  // GET /market/:id: the full market record, including metrics and trend.
   getMarket: (marketId: string) =>
     withMockFallback(
       () => apiRequest<MarketResponse>(`/market/${encodeURIComponent(marketId)}`),
@@ -89,6 +103,7 @@ export const marketsApi = {
       },
     ),
 
+  // POST /compare: full records for several markets in one round trip.
   compareMarkets: ({ marketIds }: CompareMarketsRequest) =>
     withMockFallback(
       () =>
@@ -121,6 +136,8 @@ export const marketsApi = {
       },
     ),
 
+  // GET /market/:id/history: monthly home value and rent series with the
+  // source of each. Months are returned as YYYY-MM strings.
   getMarketHistory: (marketId: string) =>
     withMockFallback(
       () => apiRequest<MarketHistory>(`/market/${encodeURIComponent(marketId)}/history`),
@@ -141,6 +158,8 @@ export const marketsApi = {
       },
     ),
 
+  // These three have no offline fallback. Their data is optional context, so
+  // callers catch the error and render without it.
   getOverview: () => apiRequest<MarketOverview>('/overview'),
 
   getMortgageRateHistory: () =>
@@ -149,6 +168,8 @@ export const marketsApi = {
   getForecastAccuracy: () =>
     apiRequest<BacktestSummary>('/forecast/accuracy'),
 
+  // GET /forecast: a short baseline projection. The offline version mirrors
+  // the backend method on the 12 bundled demo months.
   getForecast: (marketId: string, months = 3) =>
     withMockFallback(
       () =>
@@ -166,6 +187,9 @@ export const marketsApi = {
       },
     ),
 
+  // Saved-market endpoints need a signed-in user. Each returns the updated id
+  // list so the caller can replace its optimistic state with the server's.
+  // Offline, they read and write the browser's copy as a fake "local-user".
   getSavedMarkets: () =>
     withMockFallback(
       () => apiRequest<SavedMarketsResponse>('/saved-markets'),
@@ -246,6 +270,9 @@ const createMarketSearchParams = (
 
 const normalize = (value: string) => value.trim().toLowerCase()
 
+// Offline stand-in for GET /markets. It scores mock markets by which fields
+// match and returns metadata in the same shape as the API, so search UI code
+// needs no offline branch. An empty query returns everything unranked.
 const searchFallback = (
   query: string,
   { limit }: ListMarketsOptions,
@@ -269,6 +296,8 @@ const searchFallback = (
         },
       }))
 
+  // totalMatches and hasMore are computed before the limit is applied, so
+  // the UI knows how many results were cut off.
   const limitedMarkets = limit ? markets.slice(0, limit) : markets
   const matchedFields = Array.from(
     new Set(markets.flatMap((market) => market.search?.matchedFields ?? [])),
@@ -315,6 +344,8 @@ const attachSearchMetadata = (
     zipSamples: market.zipSamples,
     cityState: [`${market.city} ${market.state}`],
   }
+  // Relevance weights: a city name match matters most, a state match least.
+  // The score is the sum over matched fields, plus 25 for an exact match.
   const weights = {
     city: 90,
     state: 20,
@@ -349,6 +380,8 @@ const attachSearchMetadata = (
   }
 }
 
+// Offline forecast: carry each metric forward by its average month-on-month
+// change over the last three months. The horizon is clamped to 1-12 months.
 const createFallbackForecast = (
   market: MarketData,
   months: number,
@@ -404,6 +437,7 @@ const createFallbackForecast = (
   }
 }
 
+// Mean of the last (up to) three month-to-month differences for one metric.
 const averageDelta = (
   trend: MarketData['trend'],
   key: keyof Omit<MarketData['trend'][number], 'month'>,
@@ -416,6 +450,8 @@ const averageDelta = (
   return deltas.reduce((total, value) => total + value, 0) / deltas.length
 }
 
+// Demo trend months are labels like "Jan 2025"; returns a label in the same
+// format so forecast points line up with history on the chart.
 const addMonths = (monthLabel: string, monthsToAdd: number) => {
   const [monthName, yearLabel] = monthLabel.split(' ')
   const monthIndex = new Date(`${monthName} 1, ${yearLabel}`).getMonth()

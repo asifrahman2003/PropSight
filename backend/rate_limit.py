@@ -1,3 +1,7 @@
+# File: backend/rate_limit.py
+# Author: Asifur Rahman
+# Purpose: In-memory sliding-window rate limiter for sign-in and sign-up attempts.
+
 from __future__ import annotations
 
 import math

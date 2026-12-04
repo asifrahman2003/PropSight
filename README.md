@@ -59,7 +59,7 @@ mortgage rate, and ask questions answered only from the underlying data.
 - **Compare:** up to four markets side by side, leaders tagged, shareable link, CSV export
 - **Deal Finder** and **investment calculator** (cash flow, cap rate, cash-on-cash, GRM,
   break-even rent), with scenarios you can save
-- **Map:** every market on a map, by rent-to-price, rent growth, vacancy or rent burden
+- **Map:** every market on a map, by rent-to-price, rent growth, vacancy or rent-to-income
 - **Ask PropSight:** the AI analyst; try it without an account (3 questions a day)
 - **Accounts:** saved markets synced to your account
 
@@ -336,7 +336,7 @@ How the Census-derived metrics are calculated:
 
 - **Rental vacancy rate** = vacant units for rent / (renter-occupied units +
   vacant units for rent + rented-but-unoccupied units).
-- **Rent burden** = median gross rent as a percentage of household income for
+- **Rent-to-income** = median gross rent as a percentage of household income for
   renter households (Census table B25071). Above 30% is considered
   rent-burdened; Census tops the measure out at 50%.
 

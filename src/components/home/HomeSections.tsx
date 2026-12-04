@@ -1,3 +1,9 @@
+/**
+ * File: src/components/home/HomeSections.tsx
+ * Author: Asifur Rahman
+ * Purpose: Home page sections: hero, featured markets, workflow, data coverage, AI analyst and call to action.
+ */
+
 import { ArrowRight, BarChart3, Calculator, Map as MapIcon, Search } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -13,7 +19,7 @@ import { HomeMarketCard, MarketCardSkeleton } from './MarketCard'
 export function SectionHeader({ eyebrow, title, action }: { eyebrow: string; title: string; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex max-w-[760px] flex-col gap-3">
+      <div className="flex max-w-[760px] flex-col gap-3 xl:max-w-[1000px]">
         <span className="ps-eyebrow">{eyebrow}</span>
         <h2 className="text-[32px] font-semibold leading-[1.05] tracking-[-0.03em] md:text-[44px]">{title}</h2>
       </div>
@@ -259,7 +265,7 @@ export function FeaturedMarkets({
 const STEPS = [
   { n: '01', title: 'Search', body: 'Find any market by city, state, county, or metro.', cta: 'Explore markets', to: '/explore', Icon: Search },
   { n: '02', title: 'Compare', body: 'Line up two to four markets in one metric table.', cta: 'Compare markets', to: '/compare', Icon: BarChart3 },
-  { n: '03', title: 'Map', body: 'Switch between yield, rent growth, vacancy and rent-burden layers.', cta: 'Open the map', to: '/map', Icon: MapIcon },
+  { n: '03', title: 'Map', body: 'Switch between yield, rent growth, vacancy and rent-to-income layers.', cta: 'Open the map', to: '/map', Icon: MapIcon },
   { n: '04', title: 'Underwrite', body: 'Estimate cash flow, cap rate, GRM and cash-on-cash return.', cta: 'Open calculator', to: '/calculator', Icon: Calculator },
 ]
 

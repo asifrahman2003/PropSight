@@ -1,3 +1,7 @@
+# File: backend/tests/test_api.py
+# Author: Asifur Rahman
+# Purpose: Tests for the Flask API: markets, accounts, saved markets, deals, the analyst endpoints and limits.
+
 from __future__ import annotations
 
 import json

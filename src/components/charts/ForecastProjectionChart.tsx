@@ -1,3 +1,9 @@
+/**
+ * File: src/components/charts/ForecastProjectionChart.tsx
+ * Author: Asifur Rahman
+ * Purpose: Chart of recent actuals and the 3-month forecast.
+ */
+
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAnimationSettings } from '../../context/animation'
 import { fmtUSD } from '../../lib/format'
