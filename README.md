@@ -264,7 +264,7 @@ npm run refresh:data -- --dry-run # download and check only; change nothing
 | U.S. Census Population Estimates | City population (July 1) | Yearly | None |
 | U.S. Census ACS 5-year | Rental vacancy rate (every city), fallback rent burden and property tax | Yearly | `CENSUS_API_KEY` |
 | U.S. Census ACS 1-year | Current rent burden and property tax, plus yearly history since 2015 (cities of 65,000+) | Yearly | `CENSUS_API_KEY` |
-| Freddie Mac PMMS via FRED | 30-year fixed mortgage rate (calculator default, `GET /indicators`) | Weekly | None |
+| Freddie Mac PMMS (publisher's CSV; FRED copy as fallback) | 30-year fixed mortgage rate (calculator default, `GET /indicators`) | Weekly | None |
 
 Get a free Census key at <https://api.census.gov/data/key_signup.html> and
 export it as `CENSUS_API_KEY`. Without it the ACS step is skipped (the run

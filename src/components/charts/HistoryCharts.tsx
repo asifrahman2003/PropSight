@@ -355,7 +355,7 @@ export const MortgageRateHistoryChart = () => {
       <p className="mt-3 text-xs leading-relaxed text-zinc-500">
         Latest {percent(latest.value, 2)} ({monthLabel(latest.month)} average so far). In this range: high{' '}
         {percent(peak.value, 2)} ({monthLabel(peak.month)}), low {percent(low.value, 2)} (
-        {monthLabel(low.month)}). Freddie Mac PMMS via FRED, monthly average of weekly rates.
+        {monthLabel(low.month)}). Freddie Mac PMMS, monthly average of weekly rates.
       </p>
     </article>
   )

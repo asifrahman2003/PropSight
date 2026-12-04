@@ -14,7 +14,8 @@ Sources:
                                 (yearly; needs CENSUS_API_KEY, skipped without it)
     Census ACS 1-year           the same, more current, for cities of 65,000+,
                                 plus their yearly history since 2015 (same key)
-    FRED                        30-year mortgage rate (weekly, no key needed)
+    Freddie Mac PMMS            30-year mortgage rate (weekly, no key needed;
+                                FRED's copy is the fallback)
 
 Every source is fetched and checked before anything is written. If any check
 fails, the database is left exactly as it was and the command exits with
@@ -30,6 +31,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import replace
@@ -59,7 +61,13 @@ from ingestion.census import (
     fetch_acs_places,
     latest_acs1_year,
 )
-from ingestion.fred import FRED_CSV_URL, FRED_SERIES, parse_fred_csv
+from ingestion.fred import (
+    FRED_CSV_URL,
+    FRED_SERIES,
+    FREDDIE_MAC_PMMS_URL,
+    parse_fred_csv,
+    parse_freddie_mac_csv,
+)
 from ingestion.models import SourceObservation
 from ingestion.names import metro_short_name
 from ingestion.population import (
@@ -120,12 +128,31 @@ def fetch_acs1_places(api_key: str, year: int) -> list[dict[str, Any]]:
 StagedRows = dict[tuple[str, str], list[SourceObservation]]
 
 
+DOWNLOAD_ATTEMPTS = 3
+DOWNLOAD_TIMEOUT_SECONDS = 60
+DOWNLOAD_RETRY_DELAYS = (5, 20)  # seconds to wait before the 2nd and 3rd attempts
+
+
 def download_file(url: str, destination: Path) -> None:
+    """Download ``url``, retrying a stalled or failed request a few times."""
     request = Request(url, headers={"User-Agent": "PropSight data refresh/1.0"})
 
-    with urlopen(request, timeout=120) as response:
-        with destination.open("wb") as output:
-            shutil.copyfileobj(response, output)
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with urlopen(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response:
+                with destination.open("wb") as output:
+                    shutil.copyfileobj(response, output)
+            return
+        except OSError as error:  # URLError, HTTPError and timeouts are all OSErrors
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+
+            delay = DOWNLOAD_RETRY_DELAYS[attempt - 1]
+            print(
+                f"  attempt {attempt} failed ({error}); retrying in {delay}s...",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
 
 
 def source_file(
@@ -246,19 +273,50 @@ def collect_fred(
     reports = []
 
     for metric, series_id in FRED_SERIES.items():
-        url = FRED_CSV_URL.format(series_id=series_id)
-        path = source_file(f"fred_{series_id}.csv", url, csv_dir, temp_dir, download)
-        observations = parse_fred_csv(path, metric, series_id)
-        staged[("fred", metric)] = observations
-        reports.append(
-            check_national_series(
-                metric,
-                observations,
-                value_range=(1.0, 20.0),
-                today=today,
-                stale_after_days=MORTGAGE_RATE_STALE_DAYS,
+        # Same series from two publishers: Freddie Mac's own file first, then
+        # FRED's copy if that download fails or its format has changed.
+        candidates = [
+            ("freddie_mac_pmms.csv", FREDDIE_MAC_PMMS_URL, parse_freddie_mac_csv, "Freddie Mac"),
+            (
+                f"fred_{series_id}.csv",
+                FRED_CSV_URL.format(series_id=series_id),
+                parse_fred_csv,
+                "FRED",
+            ),
+        ]
+
+        # Local CSVs (``--csv-dir``) win, in the same order.
+        if csv_dir is not None:
+            candidates.sort(key=lambda candidate: not (csv_dir / candidate[0]).exists())
+
+        failures: list[str] = []
+        observations = None
+
+        for name, url, parse, publisher in candidates:
+            try:
+                path = source_file(name, url, csv_dir, temp_dir, download)
+                observations = parse(path, metric, series_id)
+                break
+            except (OSError, ValueError) as error:
+                failures.append(f"{publisher}: {error}")
+                print(f"  {publisher} mortgage rate unavailable ({error})", file=sys.stderr)
+
+        if observations is None:
+            raise RuntimeError(
+                "Could not get the 30-year mortgage rate from any source: "
+                + "; ".join(failures)
             )
+
+        staged[("fred", metric)] = observations
+        report = check_national_series(
+            metric,
+            observations,
+            value_range=(1.0, 20.0),
+            today=today,
+            stale_after_days=MORTGAGE_RATE_STALE_DAYS,
         )
+        report.warnings.extend(f"Fell back past {failure}" for failure in failures)
+        reports.append(report)
 
     return staged, reports
 

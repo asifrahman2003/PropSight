@@ -41,7 +41,7 @@ const methodologySections = [
     icon: Target,
     body: 'Each city is modeled as buying its typical home (Zillow ZHVI) and renting it at the typical rent (Zillow ZORI) with a 30-year fixed loan, using the same formulas as the investment calculator.',
     bullets: [
-      "Mortgage rate: the latest Freddie Mac 30-year average via FRED unless you enter your own.",
+      "Mortgage rate: the latest Freddie Mac 30-year average unless you enter your own.",
       "Vacancy and property tax are the city's own Census ACS rental vacancy rate and effective tax rate (median taxes paid / median home value); a national default is used and flagged only when a city lacks data.",
       'Insurance is 0.5% of price per year and maintenance 8% of rent; cash needed is the down payment only, without closing costs.',
       'Typical rent covers all rentals, including apartments, so a house may rent for more. Treat results as a screen, not an appraisal.',

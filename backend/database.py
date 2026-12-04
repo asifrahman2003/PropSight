@@ -1814,7 +1814,7 @@ def fetch_market_history(market_id: str) -> dict[str, Any] | None:
 
 
 def fetch_mortgage_rate_history() -> list[dict[str, Any]]:
-    """Monthly average of the weekly 30-year mortgage rate (FRED MORTGAGE30US)."""
+    """Monthly average of the weekly 30-year mortgage rate (Freddie Mac PMMS)."""
     with database_connection() as connection:
         rows = connection.execute(
             """
@@ -1924,7 +1924,7 @@ def fetch_economic_indicators() -> dict[str, Any]:
             "value": row["value"],
             "observedAt": row["observed_at"],
             "seriesId": row["region_id"].split(":", 1)[-1],
-            "source": "Freddie Mac PMMS via FRED",
+            "source": "Freddie Mac PMMS",
             "loadedAt": row["loaded_at"],
         }
         for row in rows

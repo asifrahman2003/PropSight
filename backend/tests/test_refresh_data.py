@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import os
 import sys
 import tempfile
@@ -131,12 +132,24 @@ def write_metro_csvs(directory: Path, values=METRO_VALUES) -> None:
 
 
 def write_fred_csv(directory: Path, rates=("6.90", ".", "6.85")) -> None:
+    """The same weekly rates in both publishers' formats."""
+    days = ["2026-09-25", "2026-10-02", "2026-10-09"]
+
     with (directory / "fred_MORTGAGE30US.csv").open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["observation_date", "MORTGAGE30US"])
 
-        for day, rate in zip(["2026-09-25", "2026-10-02", "2026-10-09"], rates, strict=True):
+        for day, rate in zip(days, rates, strict=True):
             writer.writerow([day, rate])
+
+    with (directory / "freddie_mac_pmms.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["date", "pmms30", "pmms30p", "pmms15"])
+
+        for day, rate in zip(days, rates, strict=True):
+            year, month, day_of_month = day.split("-")
+            us_date = f"{int(month)}/{int(day_of_month)}/{year}"
+            writer.writerow([us_date, "" if rate == "." else rate, "", ""])
 
 
 ACS1_YEARS = [2023, 2025]
@@ -276,6 +289,38 @@ class RefreshDataTestCase(unittest.TestCase):
         self.assertEqual(summary["status"], "succeeded")
         # Zillow city x2, Zillow metro x3, population, FRED
         self.assertEqual(len(requested), 7)
+
+    def test_mortgage_rate_falls_back_to_fred(self) -> None:
+        requested: list[str] = []
+
+        def fake_download(url: str, destination: Path) -> None:
+            requested.append(url)
+
+            if "freddiemac.com" in url:
+                raise TimeoutError("The read operation timed out")
+
+            destination.write_bytes((self.csv_dir / destination.name).read_bytes())
+
+        summary = run_refresh(today=TODAY, download=fake_download)
+
+        self.assertEqual(summary["status"], "succeeded")
+        self.assertTrue(any("freddiemac.com" in url for url in requested))
+        self.assertTrue(any("fred.stlouisfed.org" in url for url in requested))
+        mortgage = next(s for s in summary["sources"] if s["metric"] == "mortgageRate30")
+        self.assertIn("Fell back past Freddie Mac", " ".join(mortgage["warnings"]))
+        self.assertEqual(fetch_economic_indicators()["mortgageRate30"]["value"], 6.85)
+
+    def test_refresh_fails_cleanly_when_no_mortgage_source_works(self) -> None:
+        def fake_download(url: str, destination: Path) -> None:
+            if "freddiemac.com" in url or "stlouisfed.org" in url:
+                raise TimeoutError("The read operation timed out")
+
+            destination.write_bytes((self.csv_dir / destination.name).read_bytes())
+
+        with self.assertRaisesRegex(RuntimeError, "mortgage rate from any source"):
+            run_refresh(today=TODAY, download=fake_download)
+
+        self.assertEqual(count_source_observations("zillow"), 0)
 
     def test_market_and_mortgage_history(self) -> None:
         run_refresh(csv_dir=self.csv_dir, today=TODAY)
@@ -624,3 +669,52 @@ class QualityCheckTestCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DownloadRetryTestCase(unittest.TestCase):
+    def test_retries_a_stalled_download(self) -> None:
+        from unittest import mock
+
+        import refresh_data
+
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        calls = {"count": 0}
+
+        def flaky_urlopen(request, timeout):
+            calls["count"] += 1
+
+            if calls["count"] < 3:
+                raise TimeoutError("The read operation timed out")
+
+            return Response(b"date,pmms30\n")
+
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(refresh_data, "urlopen", flaky_urlopen), \
+                mock.patch.object(refresh_data.time, "sleep") as sleep:
+            target = Path(directory) / "file.csv"
+            refresh_data.download_file("https://example.test/file.csv", target)
+
+            self.assertEqual(target.read_bytes(), b"date,pmms30\n")
+
+        self.assertEqual(calls["count"], 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_gives_up_after_the_last_attempt(self) -> None:
+        from unittest import mock
+
+        import refresh_data
+
+        def dead_urlopen(request, timeout):
+            raise TimeoutError("The read operation timed out")
+
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(refresh_data, "urlopen", dead_urlopen), \
+                mock.patch.object(refresh_data.time, "sleep"):
+            with self.assertRaises(TimeoutError):
+                refresh_data.download_file("https://example.test/x", Path(directory) / "x")

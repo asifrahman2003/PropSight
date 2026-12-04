@@ -3,7 +3,7 @@ export type DealSort = 'cashOnCash' | 'cashFlow' | 'capRate'
 export type DealSearch = {
   maxPrice?: number
   downPaymentPercent?: number
-  /** Leave empty to use the latest 30-year average from FRED. */
+  /** Leave empty to use the latest Freddie Mac 30-year average. */
   mortgageRate?: number
   minCashOnCash?: number
   state?: string

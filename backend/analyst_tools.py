@@ -542,7 +542,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "get_mortgage_rate",
-        "description": "This week's average 30-year fixed mortgage rate (Freddie Mac via FRED).",
+        "description": "This week's average 30-year fixed mortgage rate (Freddie Mac PMMS).",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {

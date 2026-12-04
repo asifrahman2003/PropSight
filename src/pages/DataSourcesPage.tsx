@@ -32,11 +32,11 @@ const baseSourceCards = [
     details: ['Rental vacancy', 'Rent burden (B25071)', 'Population estimates'],
   },
   {
-    title: 'FRED Mortgage Rates',
+    title: 'Freddie Mac Mortgage Rates',
     status: 'Weekly',
     icon: LineChart,
-    body: 'The Freddie Mac 30-year fixed mortgage average, read from the St. Louis Fed (FRED). The investment calculator starts from this rate.',
-    details: ['MORTGAGE30US', 'Weekly survey', 'No API key needed'],
+    body: "The Freddie Mac 30-year fixed mortgage average, from Freddie Mac's own weekly file, with the St. Louis Fed's copy (FRED) as a fallback. The investment calculator starts from this rate.",
+    details: ['PMMS 30-year fixed', 'Weekly survey since 1971', 'No API key needed'],
   },
   {
     title: 'HUD FMR',
@@ -132,7 +132,7 @@ export const DataSourcesPage = () => {
       ? 'zillow'
       : card.title.startsWith('Census')
         ? 'census'
-        : card.title.startsWith('FRED')
+        : card.title.startsWith('Freddie Mac')
           ? 'fred'
           : card.title.startsWith('HUD')
             ? 'hud'

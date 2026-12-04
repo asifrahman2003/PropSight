@@ -313,7 +313,7 @@ def create_app() -> Flask:
         return jsonify(
             {
                 "mortgageRate30": fetch_mortgage_rate_history(),
-                "source": "Freddie Mac 30-year fixed rate (PMMS) via FRED, monthly average of weekly values",
+                "source": "Freddie Mac 30-year fixed rate (PMMS), monthly average of weekly values",
             }
         )
 
