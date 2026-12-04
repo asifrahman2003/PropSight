@@ -14,6 +14,8 @@ const resourceLinks = [
   { to: '/methodology', label: 'Methodology' },
 ]
 
+const SOURCE_CODE_URL = 'https://github.com/asifrahman2003/PropSight'
+
 const legalLinks = [
   { to: '/privacy', label: 'Privacy Policy' },
   { to: '/terms', label: 'Terms of Service' },
@@ -67,6 +69,16 @@ export const Footer = () => {
                   </NavLink>
                 </li>
               ))}
+              <li>
+                <a
+                  href={SOURCE_CODE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm text-zinc-400 transition hover:text-white"
+                >
+                  Source Code (GitHub) ↗
+                </a>
+              </li>
             </ul>
           </div>
 
@@ -91,7 +103,17 @@ export const Footer = () => {
 
         <div className="flex flex-col items-start justify-between gap-2 px-4 py-4 text-xs leading-relaxed text-zinc-600 sm:px-6 md:flex-row md:items-center">
           <p>© {new Date().getFullYear()} PropSight. All rights reserved.</p>
-          <p>Informational only. Not financial advice.</p>
+          <p>
+            Informational only. Not financial advice. ·{' '}
+            <a
+              href={SOURCE_CODE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2 hover:text-zinc-300"
+            >
+              View source on GitHub
+            </a>
+          </p>
         </div>
       </div>
     </footer>
