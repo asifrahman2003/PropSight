@@ -20,6 +20,8 @@ from database import (  # noqa: E402
     fetch_economic_indicators,
     fetch_latest_backtest,
     fetch_latest_pipeline_run,
+    fetch_market_history,
+    fetch_mortgage_rate_history,
     fetch_market,
     get_data_source_status,
     seed_database,
@@ -274,6 +276,18 @@ class RefreshDataTestCase(unittest.TestCase):
         self.assertEqual(summary["status"], "succeeded")
         # Zillow city x2, Zillow metro x3, population, FRED
         self.assertEqual(len(requested), 7)
+
+    def test_market_and_mortgage_history(self) -> None:
+        run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        history = fetch_market_history("phoenix-az")
+        rates = fetch_mortgage_rate_history()
+
+        self.assertEqual([p["month"] for p in history["homeValue"]], ["2026-07", "2026-08", "2026-09"])
+        self.assertEqual(history["rent"][-1], {"month": "2026-09", "value": 1_580})
+        self.assertIsNone(fetch_market_history("atlantis-xx"))
+        # Weekly rates become monthly averages: Sep has one week, Oct one.
+        self.assertEqual(rates, [{"month": "2026-09", "value": 6.9}, {"month": "2026-10", "value": 6.85}])
 
     def test_cities_get_their_metro_market_speed(self) -> None:
         summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)

@@ -8,13 +8,16 @@ export type AgentStatus = {
   usedToday: number | null
 }
 
-export type ChatTurn = { role: 'user' | 'assistant'; content: string }
+export type ChatLookup = { name: string; input: Record<string, unknown>; result?: string }
+
+/** A turn sent back to the server; assistant turns list the lookups they made. */
+export type ChatTurn = { role: 'user' | 'assistant'; content: string; lookups?: ChatLookup[] }
 
 /** Events streamed by POST /agent/chat (see backend/analyst.py). */
 export type AgentEvent =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; label: string; input: Record<string, unknown> }
-  | { type: 'tool_done'; id: string; ok: boolean }
+  | { type: 'tool_done'; id: string; ok: boolean; result?: string }
   | { type: 'error'; message: string }
   | {
       type: 'done'

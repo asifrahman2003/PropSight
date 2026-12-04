@@ -26,3 +26,8 @@ __pycache__
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets (database URLs, API keys) never belong in git
+.env
+.env.*
+!.env.example

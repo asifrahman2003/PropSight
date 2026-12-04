@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { MortgageRateHistoryChart } from '../components/charts/HistoryCharts'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
 import { dealsApi } from '../services/dealsApi'
@@ -206,6 +207,8 @@ export const DealFinderPage = () => {
           </button>
         </div>
       </form>
+
+      <MortgageRateHistoryChart />
 
       {loading ? <LoadingState label="Modeling every market..." /> : null}
 

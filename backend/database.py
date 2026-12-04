@@ -5,7 +5,7 @@ import json
 import re
 import os
 import secrets
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
@@ -183,6 +183,10 @@ CREATE TABLE IF NOT EXISTS source_observations (
     PRIMARY KEY (source, metric, region_id, observed_at)
 );
 
+-- Market history pages read one source and state at a time.
+CREATE INDEX IF NOT EXISTS idx_source_observations_source_state
+ON source_observations (source, state);
+
 CREATE TABLE IF NOT EXISTS market_metric_sources (
     market_id TEXT NOT NULL,
     metric_key TEXT NOT NULL,
@@ -246,12 +250,18 @@ def get_connection() -> Connection:
 
 
 @contextmanager
-def database_connection() -> Iterator[Connection]:
-    """A connection whose work is committed together, or rolled back on error."""
+def database_connection(pipeline: bool = False) -> Iterator[Connection]:
+    """A connection whose work is committed together, or rolled back on error.
+
+    ``pipeline=True`` is for bulk writes (refresh promotions): on Postgres,
+    statements are sent without waiting for each reply. Code inside must not
+    rely on ``rowcount`` or ``lastrowid``.
+    """
     connection = get_connection()
 
     try:
-        yield connection
+        with connection.pipeline() if pipeline else nullcontext():
+            yield connection
         connection.commit()
     except BaseException:
         connection.rollback()
@@ -973,7 +983,7 @@ def replace_source_observations(
         for observation in observations
     ]
 
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         for source, metric in observations_by_key:
             connection.execute(
                 "DELETE FROM source_observations WHERE source = ? AND metric = ?",
@@ -1143,7 +1153,7 @@ def promote_zillow_observations() -> dict[str, Any]:
         "rent": "rent",
     }
 
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         rows = connection.execute(
             """
             SELECT metric, region_id, region_name, state, observed_at, value,
@@ -1437,7 +1447,7 @@ def promote_census_observations(source: str = "census_acs") -> dict[str, Any]:
     """
     label, describe_survey, sets_vacancy = ACS_SURVEYS[source]
 
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         rows = connection.execute(
             """
             SELECT region_id, metric, region_name, state, observed_at, value,
@@ -1609,7 +1619,7 @@ def promote_census_observations(source: str = "census_acs") -> dict[str, Any]:
 
 def promote_metro_market_speed() -> dict[str, Any]:
     """Give each city its metro's latest Zillow market-speed metrics."""
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         rows = connection.execute(
             """
             SELECT metric, region_name, observed_at, value, loaded_at
@@ -1716,7 +1726,7 @@ def load_zillow_series_by_market() -> dict[str, dict[str, dict[str, float]]]:
 
 def store_backtest(result: dict[str, Any]) -> None:
     """Save a backtest run and each market's accuracy and data warnings."""
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         connection.execute(
             "INSERT INTO forecast_backtests (created_at, summary) VALUES (?, ?)",
             (datetime.now(timezone.utc).isoformat(), json.dumps(result["summary"])),
@@ -1743,6 +1753,74 @@ def store_backtest(result: dict[str, Any]) -> None:
                 for market_id, market in result["markets"].items()
             ],
         )
+
+
+def fetch_market_history(market_id: str) -> dict[str, Any] | None:
+    """A market's full monthly Zillow history (home values since 2000, rents since 2015)."""
+    with database_connection() as connection:
+        market = connection.execute(
+            "SELECT id, city, state FROM markets WHERE id = ?", (market_id,)
+        ).fetchone()
+
+        if market is None:
+            return None
+
+        # Narrow by state with the index, then match the city by name.
+        rows = connection.execute(
+            """
+            SELECT metric, region_name, state, observed_at, value, loaded_at
+            FROM source_observations
+            WHERE source = 'zillow' AND state = ?
+            """,
+            (market["state"],),
+        ).fetchall()
+
+    key = place_match_key(market["city"], market["state"])
+    series: dict[str, dict[str, float]] = {"zhvi": {}, "zori": {}}
+    loaded_at: str | None = None
+
+    for row in rows:
+        metric = ZILLOW_SERIES_ALIASES.get(row["metric"])
+
+        if metric and place_match_key(row["region_name"], row["state"]) == key:
+            series[metric][row["observed_at"][:7]] = round(float(row["value"]))
+            loaded_at = max(loaded_at or "", row["loaded_at"] or "")
+
+    def points(metric: str) -> list[dict[str, Any]]:
+        return [{"month": month, "value": value} for month, value in sorted(series[metric].items())]
+
+    return {
+        "marketId": market["id"],
+        "homeValue": points("zhvi"),
+        "rent": points("zori"),
+        "sources": {
+            "homeValue": "Zillow Home Value Index (ZHVI), typical home, smoothed and seasonally adjusted",
+            "rent": "Zillow Observed Rent Index (ZORI), typical market-rate rent, smoothed",
+        },
+        "loadedAt": loaded_at,
+    }
+
+
+def fetch_mortgage_rate_history() -> list[dict[str, Any]]:
+    """Monthly average of the weekly 30-year mortgage rate (FRED MORTGAGE30US)."""
+    with database_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT observed_at, value FROM source_observations
+            WHERE source = 'fred' AND metric = 'mortgageRate30'
+            ORDER BY observed_at
+            """
+        ).fetchall()
+
+    months: dict[str, list[float]] = {}
+
+    for row in rows:
+        months.setdefault(row["observed_at"][:7], []).append(float(row["value"]))
+
+    return [
+        {"month": month, "value": round(sum(values) / len(values), 2)}
+        for month, values in months.items()
+    ]
 
 
 def fetch_latest_backtest() -> dict[str, Any] | None:
@@ -1843,7 +1921,7 @@ def fetch_economic_indicators() -> dict[str, Any]:
 
 def promote_acs1_history() -> dict[str, Any]:
     """Store each market's yearly rental vacancy and rent burden (ACS 1-year)."""
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         rows = connection.execute(
             """
             SELECT region_id, metric, region_name, state, observed_at, value, loaded_at
@@ -1900,7 +1978,7 @@ def promote_acs1_history() -> dict[str, Any]:
 
 
 def promote_population_estimates() -> dict[str, Any]:
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         rows = connection.execute(
             """
             SELECT region_id, metric, region_name, state, observed_at, value,
@@ -1946,7 +2024,7 @@ def promote_population_estimates() -> dict[str, Any]:
 
 
 def promote_hud_observations() -> dict[str, Any]:
-    with database_connection() as connection:
+    with database_connection(pipeline=True) as connection:
         rows = connection.execute(
             """
             SELECT market_zips.market_id, source_observations.observed_at,

@@ -8,8 +8,9 @@ from flask import Flask, Response, jsonify, request, stream_with_context
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from analyst import MAX_TOOL_CALLS, agent_available, run_analyst
 from analyst import MODEL as ANALYST_MODEL
-from analyst import agent_available, run_analyst
+from analyst_tools import TOOLS
 from database import (
     agent_questions_today,
     create_auth_session,
@@ -24,6 +25,8 @@ from database import (
     fetch_user_by_session_token,
     fetch_economic_indicators,
     fetch_latest_backtest,
+    fetch_market_history,
+    fetch_mortgage_rate_history,
     fetch_user_credentials,
     record_agent_usage,
     get_data_source_status,
@@ -44,6 +47,10 @@ AGENT_GLOBAL_DAILY_LIMIT = int(os.environ.get("PROPSIGHT_AGENT_GLOBAL_DAILY_LIMI
 AGENT_MAX_MESSAGES = 20
 AGENT_MAX_USER_CHARS = 2_000
 AGENT_MAX_ASSISTANT_CHARS = 8_000
+TOOL_NAMES = {tool["name"] for tool in TOOLS}
+# Earlier lookup results resent with follow-up questions, capped to keep cost low.
+AGENT_MAX_LOOKUP_RESULT_CHARS = 2_500
+AGENT_MAX_LOOKUP_NOTE_CHARS = 8_000
 
 # Compared against when an email has no account, so a login attempt takes
 # about the same time whether or not the email exists.
@@ -131,6 +138,7 @@ def create_app() -> Flask:
                     "/auth/me",
                     "/markets",
                     "/market/<market_id>",
+                    "/market/<market_id>/history",
                     "/compare",
                     "/insights",
                     "/forecast",
@@ -138,6 +146,7 @@ def create_app() -> Flask:
                     "/saved-markets",
                     "/data-sources",
                     "/indicators",
+                    "/indicators/history",
                     "/deals",
                     "/agent/status",
                     "/agent/chat",
@@ -289,6 +298,24 @@ def create_app() -> Flask:
         limit = parse_int_arg("limit", default=None, minimum=1, maximum=50)
         matched_markets, metadata = search_markets(query, limit=limit)
         return jsonify({"markets": matched_markets, "metadata": metadata})
+
+    @app.get("/market/<market_id>/history")
+    def market_history(market_id: str):
+        history = fetch_market_history(market_id)
+
+        if history is None:
+            return jsonify({"error": "Market not found", "marketId": market_id}), 404
+
+        return jsonify(history)
+
+    @app.get("/indicators/history")
+    def indicator_history():
+        return jsonify(
+            {
+                "mortgageRate30": fetch_mortgage_rate_history(),
+                "source": "Freddie Mac 30-year fixed rate (PMMS) via FRED, monthly average of weekly values",
+            }
+        )
 
     @app.get("/market/<market_id>")
     def market_detail(market_id: str):
@@ -531,11 +558,44 @@ def parse_float_arg(
     return max(minimum, min(value, maximum))
 
 
-def validate_chat_history(messages: object) -> tuple[list[dict[str, str]], str | None]:
-    """Plain-text chat turns from the browser, or an error message.
+def describe_lookups(lookups: object) -> str:
+    """A note listing the data lookups behind an earlier answer.
 
-    Only text is accepted: tool calls and results live only on the server for
-    the length of one answer.
+    Tool calls and results live on the server only for the length of one
+    answer, so the browser sends back which lookups each answer made. Without
+    this, the model sees its earlier numbers with no lookups behind them and
+    may wrongly say they came from memory. Only real tool names are kept, so
+    the browser cannot invent lookups.
+    """
+    if not isinstance(lookups, list):
+        return ""
+
+    calls = []
+    budget = AGENT_MAX_LOOKUP_NOTE_CHARS
+
+    for lookup in lookups[:MAX_TOOL_CALLS]:
+        if not isinstance(lookup, dict) or lookup.get("name") not in TOOL_NAMES:
+            continue
+
+        arguments = lookup.get("input") if isinstance(lookup.get("input"), dict) else {}
+        call = f"{lookup['name']}({json.dumps(arguments, separators=(',', ':'), default=str)[:200]})"
+        result = lookup.get("result") if isinstance(lookup.get("result"), str) else ""
+        shown = result[: max(0, min(AGENT_MAX_LOOKUP_RESULT_CHARS, budget))]
+        budget -= len(shown)
+        calls.append(f"- {call} returned: {shown}{'...' if len(shown) < len(result) else ''}"
+                     if shown else f"- {call}")
+
+    if not calls:
+        return ""
+
+    return "\n\n[Data lookups made for this answer:\n" + "\n".join(calls) + "]"
+
+
+def validate_chat_history(messages: object) -> tuple[list[dict[str, str]], str | None]:
+    """Chat turns from the browser as plain text, or an error message.
+
+    Assistant turns may carry the lookups they made, which are added to their
+    text as a note (see describe_lookups).
     """
     if not isinstance(messages, list) or not messages:
         return [], "messages must be a non-empty list."
@@ -557,7 +617,8 @@ def validate_chat_history(messages: object) -> tuple[list[dict[str, str]], str |
             return [], f"Questions are limited to {limit} characters."
 
         if content.strip():
-            history.append({"role": role, "content": content[:limit]})
+            note = describe_lookups(message.get("lookups")) if role == "assistant" else ""
+            history.append({"role": role, "content": content[:limit] + note})
 
     while history and history[0]["role"] != "user":
         history.pop(0)

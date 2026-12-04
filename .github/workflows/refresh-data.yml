@@ -19,7 +19,10 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Writes to the hosted database use pipeline mode (one network round trip
+    # per batch, not per statement); without it a run took over 20 minutes.
+    # The limit leaves room for slow Census or Zillow downloads.
+    timeout-minutes: 45
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       CENSUS_API_KEY: ${{ secrets.CENSUS_API_KEY }}

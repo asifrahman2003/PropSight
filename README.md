@@ -22,7 +22,7 @@ PropSight is a React-based PropTech analytics platform for exploring U.S. housin
 - Explore markets page with reusable market cards
 - Market details dashboard with:
   - core stat cards
-  - rent vs home value trend chart
+  - home value and rent history since 2000 (rent since 2015), with 1Y/5Y/10Y/All ranges
   - rent burden and rental vacancy (Census ACS snapshot)
   - rule-based insight badges
 - Deal Finder: ranks all 342 cities by cash-on-cash return, cash flow, or cap
@@ -127,6 +127,7 @@ they apply per process and reset when the server restarts.
 - `GET /health`
 - `GET /data-sources`
 - `GET /indicators` (latest 30-year mortgage rate)
+- `GET /indicators/history` (monthly 30-year mortgage rate since 1971)
 - `GET /forecast/accuracy` (latest backtest of the forecast against history)
 - `GET /agent/status` (whether the AI analyst is available, questions left today)
 - `POST /agent/chat` (signed in; `{"messages": [{"role": "user", "content": "..."}]}`,
@@ -141,6 +142,7 @@ they apply per process and reset when the server restarts.
 - `GET /markets`
 - `GET /markets?q=phoenix`
 - `GET /market/<market_id>`
+- `GET /market/<market_id>/history` (full monthly Zillow home value and rent series)
 - `POST /compare` with `{ "marketIds": ["phoenix-az", "dallas-tx"] }`
 - `GET /insights?marketId=phoenix-az`
 - `GET /forecast?marketId=phoenix-az&months=3`

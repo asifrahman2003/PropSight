@@ -3,10 +3,8 @@ import { ArrowLeft, Bookmark, BookmarkCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ForecastProjectionChart } from '../components/charts/ForecastProjectionChart'
-import {
-  MarketTrendChart,
-  YearlyPressureChart,
-} from '../components/charts/MarketTrendChart'
+import { MarketHistoryChart } from '../components/charts/HistoryCharts'
+import { YearlyPressureChart } from '../components/charts/MarketTrendChart'
 import { InsightBadge } from '../components/market/InsightBadge'
 import { MetricCard } from '../components/market/MetricCard'
 import { ErrorState, LoadingState } from '../components/shared/AsyncState'
@@ -254,7 +252,7 @@ export const MarketDetailsPage = () => {
       ) : null}
 
       <section className="grid gap-4 xl:grid-cols-2">
-        <MarketTrendChart data={market.trend} />
+        <MarketHistoryChart marketId={market.id} />
         {hasPressureHistory && market.yearly ? (
           <YearlyPressureChart data={market.yearly} />
         ) : hasRentBurden && hasVacancy ? (

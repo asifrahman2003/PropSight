@@ -487,8 +487,10 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "find_deals",
         "description": "Rank all markets by modeled rental returns for buying a typical home there: "
-        "monthly cash flow, cash-on-cash return, cap rate. Uses each city's real vacancy and property "
-        "tax. Omit mortgage_rate_percent to use this week's 30-year average.",
+        "monthly cash flow, cash-on-cash return, cap rate, cash needed. Uses each city's real vacancy "
+        "and property tax. Omit mortgage_rate_percent to use this week's 30-year average. Also returns "
+        "the assumptions used, including the mortgage rate with its source and date, how many markets "
+        "were considered, and how many are cash-flow positive.",
         "input_schema": {
             "type": "object",
             "properties": {

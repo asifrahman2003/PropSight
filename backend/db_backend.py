@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +95,19 @@ class Connection:
             rows = self.raw.execute(f"PRAGMA table_info({table})").fetchall()
 
         return {row["name"] for row in rows}
+
+    def pipeline(self) -> AbstractContextManager[Any]:
+        """Send statements without waiting for each reply (Postgres only).
+
+        Bulk writes run hundreds of small statements per city; against a
+        remote database each one otherwise costs a full network round trip.
+        Reading rows (``fetchall``) still works: it waits for the replies
+        queued so far. Errors surface at that point or when the block ends.
+        """
+        if self.dialect == "postgres":
+            return self.raw.pipeline()
+
+        return nullcontext()
 
     def commit(self) -> None:
         self.raw.commit()

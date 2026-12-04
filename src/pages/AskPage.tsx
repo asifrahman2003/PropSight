@@ -7,7 +7,17 @@ import { SectionHeading } from '../components/shared/SectionHeading'
 import { agentApi, type AgentEvent, type AgentStatus, type ChatTurn } from '../services/agentApi'
 import { ApiError } from '../services/apiClient'
 
-type ToolPart = { kind: 'tool'; id: string; label: string; detail: string; state: 'running' | 'ok' | 'error' }
+type ToolPart = {
+  kind: 'tool'
+  id: string
+  label: string
+  detail: string
+  state: 'running' | 'ok' | 'error'
+  // Kept so the lookup can be sent back with this answer as later context.
+  name?: string
+  input?: Record<string, unknown>
+  result?: string
+}
 type TextPart = { kind: 'text'; text: string }
 
 type Turn =
@@ -146,7 +156,15 @@ export const AskPage = () => {
         updateAnswer((turn) => ({
           parts: [
             ...turn.parts,
-            { kind: 'tool', id: event.id, label: event.label, detail: describeInput(event.input), state: 'running' },
+            {
+              kind: 'tool',
+              id: event.id,
+              label: event.label,
+              detail: describeInput(event.input),
+              state: 'running',
+              name: event.name,
+              input: event.input,
+            },
           ],
         }))
         break
@@ -154,7 +172,7 @@ export const AskPage = () => {
         updateAnswer((turn) => ({
           parts: turn.parts.map((part) =>
             part.kind === 'tool' && part.id === event.id
-              ? { ...part, state: event.ok ? 'ok' : 'error' }
+              ? { ...part, state: event.ok ? 'ok' : 'error', result: event.result }
               : part,
           ),
         }))
@@ -176,7 +194,19 @@ export const AskPage = () => {
     const history: ChatTurn[] = [
       ...turns
         .filter((turn) => turn.role === 'user' || (turn.done && !turn.error))
-        .map((turn) => ({ role: turn.role, content: assistantText(turn) }) as ChatTurn)
+        .map((turn): ChatTurn =>
+          turn.role === 'user'
+            ? { role: 'user', content: turn.text }
+            : {
+                role: 'assistant',
+                content: assistantText(turn),
+                // Which data lookups produced this answer, so a follow-up
+                // ("where did these numbers come from?") is answered truthfully.
+                lookups: turn.parts
+                  .filter((part): part is ToolPart => part.kind === 'tool' && part.state === 'ok' && Boolean(part.name))
+                  .map((part) => ({ name: part.name as string, input: part.input ?? {}, result: part.result })),
+              },
+        )
         .filter((turn) => turn.content.trim()),
       { role: 'user', content: text },
     ]

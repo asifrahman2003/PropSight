@@ -1,6 +1,8 @@
 import { mockMarkets } from '../data/mockMarkets'
 import type {
   BacktestSummary,
+  MarketHistory,
+  MortgageRateHistory,
   ForecastPoint,
   Insight,
   MarketData,
@@ -115,6 +117,29 @@ export const marketsApi = {
         }
       },
     ),
+
+  getMarketHistory: (marketId: string) =>
+    withMockFallback(
+      () => apiRequest<MarketHistory>(`/market/${encodeURIComponent(marketId)}/history`),
+      () => {
+        // Offline: only the 12 months bundled with the demo data.
+        const market = fallbackMarketById(marketId)
+        const toMonth = (label: string) => {
+          const date = new Date(`1 ${label}`)
+          return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+        }
+
+        return {
+          marketId,
+          homeValue: (market?.trend ?? []).map((p) => ({ month: toMonth(p.month), value: p.homeValue })),
+          rent: (market?.trend ?? []).map((p) => ({ month: toMonth(p.month), value: p.rent })),
+          sources: { homeValue: 'Demo data', rent: 'Demo data' },
+        }
+      },
+    ),
+
+  getMortgageRateHistory: () =>
+    apiRequest<MortgageRateHistory>('/indicators/history'),
 
   getForecastAccuracy: () =>
     apiRequest<BacktestSummary>('/forecast/accuracy'),

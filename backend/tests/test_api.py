@@ -459,6 +459,35 @@ class PropSightApiTestCase(unittest.TestCase):
         self.assertEqual(seen_history, [{"role": "user", "content": "How is Phoenix?"}])
         self.assertEqual(agent_questions_today(user_id)["user"], 1)
 
+    def test_agent_history_keeps_the_lookups_behind_earlier_answers(self) -> None:
+        history, problem = app_module.validate_chat_history(
+            [
+                {"role": "user", "content": "Best cash flow?"},
+                {
+                    "role": "assistant",
+                    "content": "Detroit leads at $667/month.",
+                    "lookups": [
+                        {"name": "find_deals", "input": {"sort": "cashFlow"},
+                         "result": '{"cashFlowPositive":17}'},
+                        {"name": "delete_everything", "input": {}},  # not a real tool
+                    ],
+                },
+                {"role": "user", "content": "Where did that come from?"},
+            ]
+        )
+
+        self.assertIsNone(problem)
+        answer = history[1]["content"]
+        self.assertIn('[Data lookups made for this answer:\n- find_deals({"sort":"cashFlow"}) '
+                      'returned: {"cashFlowPositive":17}]', answer)
+        self.assertNotIn("delete_everything", answer)
+        # Turns without lookups are unchanged.
+        plain, _ = app_module.validate_chat_history(
+            [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"},
+             {"role": "user", "content": "Bye"}]
+        )
+        self.assertEqual(plain[1]["content"], "Hello")
+
     def test_agent_chat_enforces_the_daily_limit(self) -> None:
         token = self.register_user("agent-limit@example.com")["token"]
         user_id = fetch_user_by_session_token(token)["id"]

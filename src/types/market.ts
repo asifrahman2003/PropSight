@@ -165,3 +165,18 @@ export type YearlyStat = {
   rentalVacancy: number | null
   rentBurden: number | null
 }
+
+export type HistoryPoint = { month: string; value: number }
+
+export type MarketHistory = {
+  marketId: string
+  /** Monthly, "YYYY-MM". Home values from 2000, rents from 2015 (varies by city). */
+  homeValue: HistoryPoint[]
+  rent: HistoryPoint[]
+  sources: { homeValue: string; rent: string }
+}
+
+export type MortgageRateHistory = {
+  mortgageRate30: HistoryPoint[]
+  source: string
+}
