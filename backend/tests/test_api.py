@@ -494,6 +494,22 @@ class PropSightApiTestCase(unittest.TestCase):
         self.assertIn("Guest questions are used up", guest.get_json()["error"])
         self.assertEqual(member.status_code, 200)
 
+    def test_visitor_address_comes_from_cloudflare_behind_the_proxy(self) -> None:
+        headers = {"CF-Connecting-IP": "203.0.113.50"}
+        environ = {"REMOTE_ADDR": "10.0.0.1"}
+
+        with self.app.test_request_context(headers=headers, environ_base=environ):
+            # Not behind a trusted proxy: the header could be forged, so ignore it.
+            self.assertEqual(app_module.visitor_ip(), "10.0.0.1")
+
+            with patch.object(app_module, "TRUST_PROXY", True):
+                self.assertEqual(app_module.visitor_ip(), "203.0.113.50")
+
+        with self.app.test_request_context(environ_base=environ), patch.object(
+            app_module, "TRUST_PROXY", True
+        ):
+            self.assertEqual(app_module.visitor_ip(), "10.0.0.1")
+
     def test_guest_access_can_be_turned_off(self) -> None:
         with patch.object(app_module, "AGENT_GUEST_DAILY_LIMIT", 0):
             response = self.client.post(

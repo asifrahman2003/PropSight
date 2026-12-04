@@ -94,11 +94,32 @@ def get_market_insights(
     return insights
 
 
+TRUST_PROXY = os.environ.get("PROPSIGHT_TRUST_PROXY") == "1"
+
+
+def visitor_ip() -> str:
+    """The visitor's address, for per-visitor limits.
+
+    Behind Render, requests pass through Cloudflare, whose CF-Connecting-IP
+    header holds the real visitor address; X-Forwarded-For there ends with a
+    proxy's address, which would lump many visitors together. The header is
+    only trusted behind the proxy (PROPSIGHT_TRUST_PROXY=1). If it were ever
+    spoofed, the shared guest allowance still caps the total cost.
+    """
+    if TRUST_PROXY:
+        forwarded = request.headers.get("CF-Connecting-IP", "").strip()
+
+        if forwarded:
+            return forwarded
+
+    return request.remote_addr or "unknown"
+
+
 def create_app() -> Flask:
     ensure_seeded(MARKET_SEED)
     app = Flask(__name__)
 
-    if os.environ.get("PROPSIGHT_TRUST_PROXY") == "1":
+    if TRUST_PROXY:
         # Behind a hosting proxy, use X-Forwarded-For as the client address so
         # rate limits apply per visitor instead of to the proxy's address.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
@@ -215,7 +236,7 @@ def create_app() -> Flask:
 
     @app.post("/auth/register")
     def register():
-        client_ip = request.remote_addr or "unknown"
+        client_ip = visitor_ip()
         retry_after = registrations_by_ip.retry_after(client_ip)
 
         if retry_after is not None:
@@ -247,7 +268,7 @@ def create_app() -> Flask:
         payload = request.get_json(silent=True) or {}
         email = str(payload.get("email", "")).strip().lower()
         password = str(payload.get("password", ""))
-        client_ip = request.remote_addr or "unknown"
+        client_ip = visitor_ip()
         retry_after = max(
             login_failures_by_email.retry_after(email) or 0,
             login_failures_by_ip.retry_after(client_ip) or 0,
@@ -406,7 +427,7 @@ def create_app() -> Flask:
 
         # Guests are counted by IP address. Only a hash is stored, and it
         # includes the day, so the same visitor cannot be linked across days.
-        client_ip = request.remote_addr or "unknown"
+        client_ip = visitor_ip()
         digest = hashlib.sha256(f"{utc_day()}|{client_ip}".encode()).hexdigest()[:24]
         return f"guest:{digest}", AGENT_GUEST_DAILY_LIMIT, True
 
