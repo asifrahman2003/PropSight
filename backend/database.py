@@ -135,7 +135,10 @@ CREATE TABLE IF NOT EXISTS markets (
     sale_to_list_ratio REAL NOT NULL DEFAULT 0,
     has_market_speed_data INTEGER NOT NULL DEFAULT 0,
     property_tax_rate REAL NOT NULL DEFAULT 0,
-    has_property_tax_data INTEGER NOT NULL DEFAULT 0
+    has_property_tax_data INTEGER NOT NULL DEFAULT 0,
+    forecast_home_mape REAL,
+    forecast_rent_mape REAL,
+    data_warnings TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS market_zips (
@@ -190,6 +193,33 @@ CREATE TABLE IF NOT EXISTS market_metric_sources (
     derived_from TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (market_id, metric_key),
     FOREIGN KEY (market_id) REFERENCES markets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS market_yearly_stats (
+    market_id TEXT NOT NULL,
+    year INTEGER NOT NULL,
+    rental_vacancy REAL,
+    rent_burden REAL,
+    PRIMARY KEY (market_id, year),
+    FOREIGN KEY (market_id) REFERENCES markets(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS agent_usage (
+    day TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    questions INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS forecast_backtests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    summary TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS pipeline_runs (
@@ -263,6 +293,9 @@ def initialize_database() -> None:
             "has_property_tax_data",
             "INTEGER NOT NULL DEFAULT 0",
         )
+        ensure_column(connection, "markets", "forecast_home_mape", "REAL")
+        ensure_column(connection, "markets", "forecast_rent_mape", "REAL")
+        ensure_column(connection, "markets", "data_warnings", "TEXT NOT NULL DEFAULT '[]'")
 
         if migrated:
             # Old values were an affordability index, not a rent burden
@@ -1361,15 +1394,61 @@ def set_trend_metric_all_months(
     )
 
 
-def promote_census_observations() -> dict[str, Any]:
+ACS_SURVEYS = {
+    # staged source -> (provenance label, survey description for a year,
+    #                   whether it sets the headline rental vacancy rate)
+    "census_acs": (
+        "U.S. Census ACS",
+        lambda year: f"ACS {year - 4}-{year} 5-year estimates",
+        True,
+    ),
+    # The 1-year survey publishes rental vacancy detail for only about a third
+    # of these cities, so headline vacancy stays on the 5-year survey for all
+    # of them (comparable across cities); 1-year vacancy appears only in the
+    # yearly history.
+    "census_acs1": (
+        "U.S. Census ACS 1-year",
+        lambda year: f"ACS {year} 1-year estimate (wider margin of error than the 5-year survey)",
+        False,
+    ),
+}
+
+
+def rental_vacancy_rate(
+    renter_units: float | None,
+    for_rent: float | None,
+    rented_not_occupied: float | None,
+) -> float | None:
+    """Vacant-for-rent units as a percent of the rental stock, or None."""
+    stock = (renter_units or 0) + (for_rent or 0) + (rented_not_occupied or 0)
+
+    if for_rent is None or renter_units is None or not stock:
+        return None
+
+    return round(for_rent / stock * 100, 2)
+
+
+def promote_census_observations(source: str = "census_acs") -> dict[str, Any]:
+    """Apply the latest staged ACS year to each market.
+
+    Run for the 5-year survey first, then the 1-year survey: cities with
+    1-year data (65,000+ people) get its more current figures, and the rest
+    keep their 5-year figures.
+    """
+    label, describe_survey, sets_vacancy = ACS_SURVEYS[source]
+
     with database_connection() as connection:
         rows = connection.execute(
             """
             SELECT region_id, metric, region_name, state, observed_at, value,
                    loaded_at
             FROM source_observations
-            WHERE source = 'census_acs'
-            """
+            WHERE source = ?
+              AND observed_at = (
+                  SELECT MAX(observed_at) FROM source_observations WHERE source = ?
+              )
+            """,
+            (source, source),
         ).fetchall()
         markets = connection.execute("SELECT * FROM markets").fetchall()
         market_lookup = {
@@ -1392,7 +1471,7 @@ def promote_census_observations() -> dict[str, Any]:
 
             observed_at, _, loaded_at = next(iter(metrics.values()))
             survey_year = int(observed_at[:4])
-            survey = f"ACS {survey_year - 4}-{survey_year} 5-year estimates"
+            survey = describe_survey(survey_year)
             updates: dict[str, float | int] = {}
             provenance: list[tuple[str, str, str, list[str]]] = []
 
@@ -1409,30 +1488,32 @@ def promote_census_observations() -> dict[str, Any]:
                 provenance.append(
                     (
                         "population",
-                        "U.S. Census ACS",
+                        label,
                         f"Total population, {survey}.",
                         [],
                     )
                 )
 
-            rental_stock = (renter_units or 0) + (for_rent or 0) + (
-                rented_not_occupied or 0
+            vacancy = (
+                rental_vacancy_rate(renter_units, for_rent, rented_not_occupied)
+                if sets_vacancy
+                else None
             )
 
-            if for_rent is not None and renter_units is not None and rental_stock:
-                updates["vacancy_rate"] = round(for_rent / rental_stock * 100, 2)
+            if vacancy is not None:
+                updates["vacancy_rate"] = vacancy
                 updates["has_vacancy_data"] = 1
                 provenance.append(
                     (
                         "vacancyRate",
-                        "U.S. Census ACS",
+                        label,
                         "Rental vacancy rate: vacant units for rent divided by "
                         "renter-occupied, for-rent, and rented-but-unoccupied "
                         f"units, {survey}.",
                         [],
                     )
                 )
-            else:
+            elif sets_vacancy:
                 skipped.append(
                     {
                         "region": f"{market['city']}, {market['state']}",
@@ -1446,7 +1527,7 @@ def promote_census_observations() -> dict[str, Any]:
                 provenance.append(
                     (
                         "rentBurden",
-                        "U.S. Census ACS",
+                        label,
                         "Median gross rent as a percentage of household income "
                         f"for renter households (table B25071), {survey}. Above "
                         "30% is considered rent-burdened; the Census tops this "
@@ -1464,7 +1545,7 @@ def promote_census_observations() -> dict[str, Any]:
                 provenance.append(
                     (
                         "propertyTaxRate",
-                        "Derived from U.S. Census ACS",
+                        f"Derived from {label}",
                         "Median real estate taxes paid divided by median home value "
                         f"for owner-occupied homes (tables B25103, B25077), {survey}. "
                         + (
@@ -1518,7 +1599,7 @@ def promote_census_observations() -> dict[str, Any]:
             promoted.append(market["id"])
 
     return {
-        "source": "census_acs",
+        "source": source,
         "regionsEvaluated": len(grouped),
         "marketsPromoted": len(promoted),
         "marketIds": promoted,
@@ -1601,6 +1682,138 @@ def promote_metro_market_speed() -> dict[str, Any]:
     }
 
 
+ZILLOW_SERIES_ALIASES = {"zhvi": "zhvi", "home_value": "zhvi", "zori": "zori", "rent": "zori"}
+
+
+def load_zillow_series_by_market() -> dict[str, dict[str, dict[str, float]]]:
+    """Each market's full staged Zillow history: {market_id: {"zhvi"|"zori": {"YYYY-MM": value}}}."""
+    with database_connection() as connection:
+        markets = connection.execute("SELECT id, city, state FROM markets").fetchall()
+        rows = connection.execute(
+            """
+            SELECT metric, region_name, state, observed_at, value
+            FROM source_observations
+            WHERE source = 'zillow'
+            """
+        ).fetchall()
+
+    market_by_key = {place_match_key(m["city"], m["state"]): m["id"] for m in markets}
+    series: dict[str, dict[str, dict[str, float]]] = {}
+
+    for row in rows:
+        market_id = market_by_key.get(place_match_key(row["region_name"], row["state"]))
+        metric = ZILLOW_SERIES_ALIASES.get(row["metric"])
+
+        if market_id is None or metric is None:
+            continue
+
+        series.setdefault(market_id, {}).setdefault(metric, {})[row["observed_at"][:7]] = float(
+            row["value"]
+        )
+
+    return series
+
+
+def store_backtest(result: dict[str, Any]) -> None:
+    """Save a backtest run and each market's accuracy and data warnings."""
+    with database_connection() as connection:
+        connection.execute(
+            "INSERT INTO forecast_backtests (created_at, summary) VALUES (?, ?)",
+            (datetime.now(timezone.utc).isoformat(), json.dumps(result["summary"])),
+        )
+        connection.execute(
+            """
+            UPDATE markets
+            SET forecast_home_mape = NULL, forecast_rent_mape = NULL, data_warnings = '[]'
+            """
+        )
+        connection.executemany(
+            """
+            UPDATE markets
+            SET forecast_home_mape = ?, forecast_rent_mape = ?, data_warnings = ?
+            WHERE id = ?
+            """,
+            [
+                (
+                    market["homeValueMape3m"],
+                    market["rentMape3m"],
+                    json.dumps(market["warnings"]),
+                    market_id,
+                )
+                for market_id, market in result["markets"].items()
+            ],
+        )
+
+
+def fetch_latest_backtest() -> dict[str, Any] | None:
+    with database_connection() as connection:
+        row = connection.execute(
+            "SELECT created_at, summary FROM forecast_backtests ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+
+    if row is None:
+        return None
+
+    return {"createdAt": row["created_at"], **json.loads(row["summary"])}
+
+
+def utc_day() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def agent_questions_today(user_id: str) -> dict[str, int]:
+    """Questions asked today (UTC) by this user and by everyone."""
+    with database_connection() as connection:
+        mine = connection.execute(
+            "SELECT questions FROM agent_usage WHERE day = ? AND user_id = ?",
+            (utc_day(), user_id),
+        ).fetchone()
+        everyone = connection.execute(
+            "SELECT COALESCE(SUM(questions), 0) AS total FROM agent_usage WHERE day = ?",
+            (utc_day(),),
+        ).fetchone()
+
+    return {"user": int(mine["questions"]) if mine else 0, "all": int(everyone["total"])}
+
+
+def record_agent_usage(
+    user_id: str,
+    questions: int = 0,
+    usage: dict[str, int] | None = None,
+    cost: float = 0.0,
+) -> None:
+    """Add a question and/or its token usage and cost to today's totals."""
+    usage = usage or {}
+
+    with database_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO agent_usage (
+                day, user_id, questions, input_tokens, output_tokens,
+                cache_read_tokens, cache_write_tokens, cost_usd
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (day, user_id) DO UPDATE SET
+                questions = agent_usage.questions + excluded.questions,
+                input_tokens = agent_usage.input_tokens + excluded.input_tokens,
+                output_tokens = agent_usage.output_tokens + excluded.output_tokens,
+                cache_read_tokens = agent_usage.cache_read_tokens + excluded.cache_read_tokens,
+                cache_write_tokens = agent_usage.cache_write_tokens + excluded.cache_write_tokens,
+                cost_usd = agent_usage.cost_usd + excluded.cost_usd
+            """,
+            (
+                utc_day(),
+                user_id,
+                questions,
+                usage.get("input", 0),
+                usage.get("output", 0),
+                usage.get("cache_read", 0),
+                usage.get("cache_write", 0),
+                cost,
+            ),
+        )
+
+
 def fetch_economic_indicators() -> dict[str, Any]:
     """Latest value of each national series (currently the 30-year mortgage rate)."""
     with database_connection() as connection:
@@ -1625,6 +1838,64 @@ def fetch_economic_indicators() -> dict[str, Any]:
             "loadedAt": row["loaded_at"],
         }
         for row in rows
+    }
+
+
+def promote_acs1_history() -> dict[str, Any]:
+    """Store each market's yearly rental vacancy and rent burden (ACS 1-year)."""
+    with database_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT region_id, metric, region_name, state, observed_at, value, loaded_at
+            FROM source_observations
+            WHERE source = 'census_acs1'
+            """
+        ).fetchall()
+        markets = connection.execute("SELECT id, city, state FROM markets").fetchall()
+        market_by_key = {place_match_key(m["city"], m["state"]): m["id"] for m in markets}
+        rows_by_year: dict[int, list[Row]] = {}
+
+        for row in rows:
+            rows_by_year.setdefault(int(row["observed_at"][:4]), []).append(row)
+
+        history: list[tuple[str, int, float | None, float | None]] = []
+
+        for year, year_rows in sorted(rows_by_year.items()):
+            for key, metrics in latest_place_metrics(year_rows).items():
+                market_id = market_by_key.get(key)
+
+                if market_id is None:
+                    continue
+
+                def value(metric: str) -> float | None:
+                    entry = metrics.get(metric)
+                    return entry[1] if entry else None
+
+                vacancy = rental_vacancy_rate(
+                    value("renterOccupiedUnits"),
+                    value("forRentUnits"),
+                    value("rentedNotOccupiedUnits"),
+                )
+                burden = value("medianRentBurden")
+
+                if vacancy is not None or burden is not None:
+                    history.append((market_id, year, vacancy, burden))
+
+        connection.execute("DELETE FROM market_yearly_stats")
+        connection.executemany(
+            """
+            INSERT INTO market_yearly_stats (market_id, year, rental_vacancy, rent_burden)
+            VALUES (?, ?, ?, ?)
+            """,
+            history,
+        )
+
+    return {
+        "source": "census_acs1_history",
+        "regionsEvaluated": len(rows_by_year),
+        "marketsPromoted": len({market_id for market_id, *_ in history}),
+        "marketIds": sorted({market_id for market_id, *_ in history}),
+        "skipped": [],
     }
 
 
@@ -1744,7 +2015,10 @@ def promote_hud_observations() -> dict[str, Any]:
 def promote_source_observations() -> dict[str, Any]:
     results = [
         promote_zillow_observations(),
-        promote_census_observations(),
+        promote_census_observations("census_acs"),
+        # After the 5-year survey, so cities with 1-year data get its figures.
+        promote_census_observations("census_acs1"),
+        promote_acs1_history(),
         # After ACS, so the more current population estimate wins.
         promote_population_estimates(),
         promote_hud_observations(),
@@ -1926,6 +2200,7 @@ def serialize_markets(connection: Connection, rows: list[Row]) -> list[dict[str,
     zips: dict[str, list[Row]] = {market_id: [] for market_id in ids}
     trends: dict[str, list[Row]] = {market_id: [] for market_id in ids}
     provenance: dict[str, list[Row]] = {market_id: [] for market_id in ids}
+    yearly: dict[str, list[Row]] = {market_id: [] for market_id in ids}
 
     for target, sql in (
         (zips, f"""
@@ -1944,12 +2219,31 @@ def serialize_markets(connection: Connection, rows: list[Row]) -> list[dict[str,
             FROM market_metric_sources
             WHERE market_id IN ({placeholders})
         """),
+        (yearly, f"""
+            SELECT market_id, year, rental_vacancy, rent_burden
+            FROM market_yearly_stats
+            WHERE market_id IN ({placeholders})
+            ORDER BY market_id, year
+        """),
     ):
         for related in connection.execute(sql, ids).fetchall():
             target[related["market_id"]].append(related)
 
     return [
-        serialize_market_row(row, zips[row["id"]], trends[row["id"]], provenance[row["id"]])
+        {
+            **serialize_market_row(
+                row, zips[row["id"]], trends[row["id"]], provenance[row["id"]]
+            ),
+            # Yearly Census ACS 1-year figures; years without a survey are absent.
+            "yearly": [
+                {
+                    "year": entry["year"],
+                    "rentalVacancy": entry["rental_vacancy"],
+                    "rentBurden": entry["rent_burden"],
+                }
+                for entry in yearly[row["id"]]
+            ],
+        }
         for row in rows
     ]
 
@@ -2010,6 +2304,12 @@ def serialize_market_row(
         },
         # Annual property tax as a percent of home value.
         "propertyTaxRate": row["property_tax_rate"],
+        # Average 3-month forecast miss for this market, from backtest.py.
+        "forecastAccuracy": {
+            "homeValueMape3m": row["forecast_home_mape"],
+            "rentMape3m": row["forecast_rent_mape"],
+        },
+        "dataWarnings": json.loads(row["data_warnings"] or "[]"),
         "dataCoverage": {
             "vacancyRate": bool(row["has_vacancy_data"]),
             "rentBurden": bool(row["has_rent_burden_data"]),

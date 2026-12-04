@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request, stream_with_context
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from analyst import MODEL as ANALYST_MODEL
+from analyst import agent_available, run_analyst
 from database import (
+    agent_questions_today,
     create_auth_session,
     create_user,
     delete_auth_session,
@@ -19,7 +23,9 @@ from database import (
     fetch_saved_markets,
     fetch_user_by_session_token,
     fetch_economic_indicators,
+    fetch_latest_backtest,
     fetch_user_credentials,
+    record_agent_usage,
     get_data_source_status,
     save_market_for_user,
     search_markets,
@@ -30,6 +36,14 @@ from market_seed import MARKET_SEED
 from rate_limit import SlidingWindowLimiter
 
 DEFAULT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+# AI analyst limits: questions per signed-in user per day (UTC), and for
+# everyone combined, so a busy day cannot run past the API budget.
+AGENT_DAILY_LIMIT = int(os.environ.get("PROPSIGHT_AGENT_DAILY_LIMIT", "20"))
+AGENT_GLOBAL_DAILY_LIMIT = int(os.environ.get("PROPSIGHT_AGENT_GLOBAL_DAILY_LIMIT", "200"))
+AGENT_MAX_MESSAGES = 20
+AGENT_MAX_USER_CHARS = 2_000
+AGENT_MAX_ASSISTANT_CHARS = 8_000
 
 # Compared against when an email has no account, so a login attempt takes
 # about the same time whether or not the email exists.
@@ -82,7 +96,10 @@ def create_app() -> Flask:
     }
     login_failures_by_email = SlidingWindowLimiter(limit=5, window_seconds=15 * 60)
     login_failures_by_ip = SlidingWindowLimiter(limit=20, window_seconds=15 * 60)
-    registrations_by_ip = SlidingWindowLimiter(limit=10, window_seconds=60 * 60)
+    registrations_by_ip = SlidingWindowLimiter(
+        limit=int(os.environ.get("PROPSIGHT_SIGNUPS_PER_HOUR", "10")),
+        window_seconds=60 * 60,
+    )
 
     @app.after_request
     def add_cors_headers(response):
@@ -117,10 +134,13 @@ def create_app() -> Flask:
                     "/compare",
                     "/insights",
                     "/forecast",
+                    "/forecast/accuracy",
                     "/saved-markets",
                     "/data-sources",
                     "/indicators",
                     "/deals",
+                    "/agent/status",
+                    "/agent/chat",
                 ],
             }
         )
@@ -319,7 +339,95 @@ def create_app() -> Flask:
             return jsonify({"error": "Market not found", "marketId": market_id}), 404
 
         horizon_months = parse_int_arg("months", default=3, minimum=1, maximum=12)
-        return jsonify(build_forecast(market, horizon_months=horizon_months))
+        forecast = build_forecast(market, horizon_months=horizon_months)
+        backtest = fetch_latest_backtest()
+        forecast["accuracy"] = {
+            # This market's average 3-month miss, and the all-market figures.
+            "market": market["forecastAccuracy"],
+            "overall": (
+                {
+                    metric: horizons["3"]["all"]["mape"]
+                    for metric, horizons in backtest["metrics"].items()
+                }
+                if backtest
+                else None
+            ),
+            "backtestPeriod": (
+                {"start": backtest["start"], "end": backtest["end"]} if backtest else None
+            ),
+        }
+        return jsonify(forecast)
+
+    @app.get("/agent/status")
+    def agent_status():
+        user = get_current_user()
+        used = agent_questions_today(user["id"])["user"] if user else None
+
+        return jsonify(
+            {
+                "available": agent_available(),
+                "model": ANALYST_MODEL,
+                "signedIn": user is not None,
+                "dailyLimit": AGENT_DAILY_LIMIT,
+                "usedToday": used,
+            }
+        )
+
+    @app.post("/agent/chat")
+    def agent_chat():
+        user = get_current_user()
+
+        if user is None:
+            return jsonify({"error": "Sign in to ask the AI analyst."}), 401
+
+        if not agent_available():
+            return jsonify({"error": "The AI analyst is not set up on this server."}), 503
+
+        history, problem = validate_chat_history((request.get_json(silent=True) or {}).get("messages"))
+
+        if problem:
+            return jsonify({"error": problem}), 400
+
+        used = agent_questions_today(user["id"])
+
+        if used["user"] >= AGENT_DAILY_LIMIT:
+            return too_many_requests(
+                f"You've used today's {AGENT_DAILY_LIMIT} questions. They reset at midnight UTC.",
+                60 * 60,
+            )
+
+        if used["all"] >= AGENT_GLOBAL_DAILY_LIMIT:
+            return too_many_requests(
+                "The AI analyst has reached today's limit for all users. Please try tomorrow.",
+                60 * 60,
+            )
+
+        # Count the question up front, so parallel requests cannot exceed the cap.
+        record_agent_usage(user["id"], questions=1)
+        user_id = user["id"]
+
+        def events():
+            for event in run_analyst(history):
+                if event["type"] == "done":
+                    record_agent_usage(user_id, usage=event["usage"], cost=event["costUsd"])
+
+                yield f"data: {json.dumps(event, separators=(',', ':'))}\n\n"
+
+        return Response(
+            stream_with_context(events()),
+            mimetype="text/event-stream",
+            # Ask proxies not to buffer, so text reaches the browser as it streams.
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/forecast/accuracy")
+    def forecast_accuracy():
+        backtest = fetch_latest_backtest()
+
+        if backtest is None:
+            return jsonify({"error": "No backtest has been run yet."}), 404
+
+        return jsonify(backtest)
 
     @app.get("/saved-markets")
     def saved_markets():
@@ -421,6 +529,43 @@ def parse_float_arg(
         return default
 
     return max(minimum, min(value, maximum))
+
+
+def validate_chat_history(messages: object) -> tuple[list[dict[str, str]], str | None]:
+    """Plain-text chat turns from the browser, or an error message.
+
+    Only text is accepted: tool calls and results live only on the server for
+    the length of one answer.
+    """
+    if not isinstance(messages, list) or not messages:
+        return [], "messages must be a non-empty list."
+
+    history: list[dict[str, str]] = []
+
+    for message in messages[-AGENT_MAX_MESSAGES:]:
+        if not isinstance(message, dict):
+            return [], "Each message must be an object."
+
+        role, content = message.get("role"), message.get("content")
+
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            return [], "Each message needs a role (user or assistant) and text content."
+
+        limit = AGENT_MAX_USER_CHARS if role == "user" else AGENT_MAX_ASSISTANT_CHARS
+
+        if role == "user" and len(content) > limit:
+            return [], f"Questions are limited to {limit} characters."
+
+        if content.strip():
+            history.append({"role": role, "content": content[:limit]})
+
+    while history and history[0]["role"] != "user":
+        history.pop(0)
+
+    if not history or history[-1]["role"] != "user":
+        return [], "The last message must be a question from the user."
+
+    return history, None
 
 
 def validate_registration(name: str, email: str, password: str) -> str | None:

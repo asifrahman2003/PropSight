@@ -18,6 +18,7 @@ import database  # noqa: E402
 from database import (  # noqa: E402
     count_source_observations,
     fetch_economic_indicators,
+    fetch_latest_backtest,
     fetch_latest_pipeline_run,
     fetch_market,
     get_data_source_status,
@@ -136,6 +137,36 @@ def write_fred_csv(directory: Path, rates=("6.90", ".", "6.85")) -> None:
             writer.writerow([day, rate])
 
 
+ACS1_YEARS = [2023, 2025]
+
+
+def fake_acs1(api_key: str, year: int) -> list[dict[str, object]]:
+    """1-year profiles; Tucson has none, so it keeps its 5-year figures."""
+    profiles = []
+
+    for profile in fake_acs(api_key):
+        if profile["placeFips"] == "77000":
+            continue
+
+        newer = year == 2025
+        # Dallas: Census withholds the 1-year vacancy detail, as it does for
+        # many cities.
+        withheld = profile["placeFips"] == "19000"
+        profiles.append(
+            {
+                **profile,
+                "year": year,
+                "forRentUnits": None if withheld else (15_000 if newer else 12_000),
+                "rentedNotOccupiedUnits": None if withheld else 2_000,
+                "medianRentBurden": 33.0 if newer else 32.0,
+                # Atlanta stays at the Census $10,000+ cap.
+                "medianRealEstateTaxes": 10_001 if profile["placeFips"] == "04000" else 2_400,
+            }
+        )
+
+    return profiles
+
+
 def write_zillow_csv(path: Path, values: dict[tuple[str, str], list[float]]) -> None:
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
@@ -184,6 +215,10 @@ class RefreshDataTestCase(unittest.TestCase):
         # until ACS data arrives.
         self.assertFalse(phoenix["dataCoverage"]["vacancyRate"])
         self.assertFalse(phoenix["dataCoverage"]["rentBurden"])
+
+        # The refresh re-runs the forecast backtest.
+        self.assertEqual(summary["backtest"]["markets"], 4)
+        self.assertIsNotNone(fetch_latest_backtest())
 
         status = get_data_source_status()
         self.assertEqual(status["lastRun"]["status"], "succeeded")
@@ -292,18 +327,43 @@ class RefreshDataTestCase(unittest.TestCase):
             today=TODAY,
             census_api_key="test-key",
             fetch_acs=fake_acs,
+            fetch_acs1=fake_acs1,
+            acs1_year_list=ACS1_YEARS,
         )
 
         self.assertEqual(summary["status"], "succeeded")
         self.assertEqual(summary["skippedSources"], [])
-        phoenix = fetch_market("phoenix-az")
-
+        # Tucson has no 1-year data, so it keeps the 5-year figures.
+        tucson = fetch_market("tucson-az")
+        self.assertEqual(tucson["provenance"]["vacancyRate"]["source"], "U.S. Census ACS")
         # 18,000 for rent / (300,000 + 18,000 + 2,000) = 5.625%
+        self.assertEqual(tucson["metrics"]["vacancyRate"], 5.62)
+        self.assertEqual(tucson["yearly"], [])
+
+        phoenix = fetch_market("phoenix-az")
+        # Headline vacancy stays on the 5-year survey for every city...
         self.assertEqual(phoenix["metrics"]["vacancyRate"], 5.62)
-        self.assertEqual(phoenix["metrics"]["rentBurden"], 31.4)
+        self.assertEqual(phoenix["provenance"]["vacancyRate"]["source"], "U.S. Census ACS")
+        # ...while rent burden uses the latest 1-year survey (2025).
+        self.assertEqual(phoenix["metrics"]["rentBurden"], 33.0)
+        self.assertEqual(phoenix["provenance"]["rentBurden"]["source"], "U.S. Census ACS 1-year")
+        self.assertEqual(phoenix["provenance"]["rentBurden"]["observedAt"], "2025-01-01")
+        # Yearly history: 2023 is 12,000 / 314,000; 2025 is 15,000 / 317,000.
+        self.assertEqual(
+            phoenix["yearly"],
+            [
+                {"year": 2023, "rentalVacancy": 3.82, "rentBurden": 32.0},
+                {"year": 2025, "rentalVacancy": 4.73, "rentBurden": 33.0},
+            ],
+        )
+        dallas = fetch_market("dallas-tx")
+        self.assertEqual(
+            [(e["year"], e["rentalVacancy"], e["rentBurden"]) for e in dallas["yearly"]],
+            [(2023, None, 32.0), (2025, None, 33.0)],
+        )
         self.assertTrue(phoenix["dataCoverage"]["rentBurden"])
-        # 2,000 taxes / 400,000 value
-        self.assertEqual(phoenix["propertyTaxRate"], 0.5)
+        # 1-year: 2,400 taxes / 400,000 value
+        self.assertEqual(phoenix["propertyTaxRate"], 0.6)
         self.assertTrue(phoenix["dataCoverage"]["propertyTax"])
         self.assertNotIn("lower bound", phoenix["provenance"]["propertyTaxRate"]["methodology"])
         atlanta = fetch_market("atlanta-ga")
@@ -312,6 +372,7 @@ class RefreshDataTestCase(unittest.TestCase):
         # Population estimate (newer) wins over the ACS 5-year population.
         self.assertEqual(phoenix["population"], 1_665_481)
         trend_vacancy = {point["vacancyRate"] for point in phoenix["trend"]}
+        # Monthly rows carry the current figure as a flat snapshot.
         self.assertEqual(trend_vacancy, {5.62})
 
     def test_rejected_census_key_fails_cleanly(self) -> None:
@@ -323,6 +384,8 @@ class RefreshDataTestCase(unittest.TestCase):
             today=TODAY,
             census_api_key="inactive-key",
             fetch_acs=rejecting_acs,
+            fetch_acs1=fake_acs1,
+            acs1_year_list=ACS1_YEARS,
         )
 
         self.assertEqual(summary["status"], "failed")
@@ -342,6 +405,8 @@ class RefreshDataTestCase(unittest.TestCase):
             today=TODAY,
             census_api_key="test-key",
             fetch_acs=broken_acs,
+            fetch_acs1=fake_acs1,
+            acs1_year_list=ACS1_YEARS,
         )
 
         self.assertEqual(summary["status"], "failed")

@@ -9,7 +9,8 @@ const sourceDate = ({ source, observedAt }: MetricProvenance) => {
 
   const year = Number(observedAt.slice(0, 4))
 
-  // ACS 5-year values describe a five-year window, not a single month.
+  // ACS 1-year values describe one year; 5-year values a five-year window.
+  if (source.includes('ACS 1-year')) return `${year}`
   if (source.includes('ACS')) return `${year - 4}-${year}`
 
   return new Date(`${observedAt.slice(0, 10)}T00:00:00`).toLocaleDateString(

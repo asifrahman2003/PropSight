@@ -86,8 +86,45 @@ def place_city_name(census_name: str) -> str:
     return census_city_name(census_name)
 
 
-def acs_request_url(year: int, params: dict[str, str]) -> str:
-    return f"https://api.census.gov/data/{year}/acs/acs5?{urlencode(params)}"
+# The 1-year survey covers places with 65,000+ people and is published yearly
+# (except 2020, which the Census did not release because of the pandemic).
+ACS1_FIRST_YEAR = 2015
+ACS1_MISSING_YEARS = {2020}
+
+
+def acs_request_url(year: int, params: dict[str, str], dataset: str = "acs5") -> str:
+    return f"https://api.census.gov/data/{year}/acs/{dataset}?{urlencode(params)}"
+
+
+def acs_dataset_exists(year: int, dataset: str) -> bool:
+    """True when the Census has published ``dataset`` for ``year`` (no key needed)."""
+    url = (
+        f"https://api.census.gov/data/{year}/acs/{dataset}/variables/"
+        f"{ACS_PROFILE_VARIABLES['medianRentBurden']}.json"
+    )
+
+    try:
+        with urlopen(url, timeout=30) as response:
+            return response.status == 200
+    except OSError:  # HTTPError (404) and network errors both mean "not usable"
+        return False
+
+
+def latest_acs1_year(today_year: int) -> int:
+    """Newest published 1-year survey; each year's release comes the next fall."""
+    for year in range(today_year - 1, ACS1_FIRST_YEAR - 1, -1):
+        if year not in ACS1_MISSING_YEARS and acs_dataset_exists(year, "acs1"):
+            return year
+
+    raise CensusApiError("No ACS 1-year survey could be found on the Census API.")
+
+
+def acs1_years(latest_year: int) -> list[int]:
+    return [
+        year
+        for year in range(ACS1_FIRST_YEAR, latest_year + 1)
+        if year not in ACS1_MISSING_YEARS
+    ]
 
 
 def read_census_json(url: str, timeout: int) -> list[list[str]]:
@@ -119,15 +156,20 @@ def read_census_json(url: str, timeout: int) -> list[list[str]]:
 def fetch_acs_places(
     api_key: str,
     year: int = LATEST_ACS5_YEAR,
+    dataset: str = "acs5",
 ) -> list[dict[str, float | int | str | None]]:
-    """Fetch the ACS profile of every Census place in the U.S. in one request."""
+    """Fetch the ACS profile of every Census place in the U.S. in one request.
+
+    ``dataset`` is "acs5" (5-year estimates, every place) or "acs1" (1-year
+    estimates, places with 65,000+ people).
+    """
     params = {
         "get": f"NAME,{','.join(ACS_PROFILE_VARIABLES.values())}",
         "for": "place:*",
         "in": "state:*",
         "key": api_key,
     }
-    payload = read_census_json(acs_request_url(year, params), timeout=120)
+    payload = read_census_json(acs_request_url(year, params, dataset), timeout=120)
     headers, rows = payload[0], payload[1:]
     profiles = []
 
@@ -151,6 +193,7 @@ def fetch_acs_places(
 
 def build_acs_place_observations(
     profile: dict[str, float | int | str | None],
+    source: str = "census_acs",
 ) -> list[SourceObservation]:
     name = str(profile.get("name") or "").strip()
     state_fips = str(profile.get("stateFips") or "").zfill(2)
@@ -172,7 +215,7 @@ def build_acs_place_observations(
 
         observations.append(
             SourceObservation(
-                source="census_acs",
+                source=source,
                 metric=metric,
                 region_id=f"place:{state_fips}:{place_fips}",
                 region_name=city,

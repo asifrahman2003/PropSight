@@ -165,6 +165,9 @@ def highlights(
     if inputs["propertyTaxRate"] >= 1.8:
         notes.append({"tone": "caution", "text": f"High property tax ({inputs['propertyTaxRate']:.2f}% of value)"})
 
+    if market.get("dataWarnings"):
+        notes.append({"tone": "caution", "text": "Unusual data; see market page"})
+
     return notes
 
 

@@ -4,7 +4,46 @@ from datetime import datetime
 from typing import Any
 
 
-FORECAST_METHOD = "three-month moving-average delta baseline"
+FORECAST_METHOD = (
+    "recent trend: the average of the last three monthly changes, at full "
+    "strength for home values and half strength for rents"
+)
+
+# Number of recent month-over-month changes averaged into the trend.
+TREND_WINDOW = 3
+
+# How much of the recent trend to carry forward, per series. Chosen by
+# backtesting (backtest.py) on 2019-2023 and checked on 2024-2026, which the
+# choice never saw: at full strength the rent forecast overshot (rents turn
+# with the seasons), while home values follow their trend.
+TREND_DAMPING = {
+    "homeValue": 1.0,
+    "rent": 0.5,
+    "rentBurden": 1.0,
+    "vacancyRate": 1.0,
+}
+
+
+def average_change(values: list[float], window: int = TREND_WINDOW) -> float:
+    """Mean of the last ``window`` month-over-month changes in ``values``."""
+    start = max(1, len(values) - window)
+    changes = [values[index] - values[index - 1] for index in range(start, len(values))]
+    return sum(changes) / len(changes)
+
+
+def project(
+    values: list[float],
+    horizon: int,
+    damping: float = 1.0,
+    window: int = TREND_WINDOW,
+) -> list[float]:
+    """Continue ``values`` for ``horizon`` months at ``damping`` x the recent change.
+
+    This is the whole forecast model; the live forecast and the backtest
+    (backtest.py) both call it, so what is measured is what is shown.
+    """
+    change = average_change(values, window) * damping
+    return [values[-1] + change * step for step in range(1, horizon + 1)]
 
 
 def build_forecast(
@@ -23,38 +62,28 @@ def build_forecast(
         }
 
     horizon_months = max(1, min(horizon_months, 12))
-    deltas = {
-        "homeValue": average_delta(trend, "homeValue"),
-        "rent": average_delta(trend, "rent"),
-        "rentBurden": average_delta(trend, "rentBurden"),
-        "vacancyRate": average_delta(trend, "vacancyRate"),
+    keys = ("homeValue", "rent", "rentBurden", "vacancyRate")
+    paths = {
+        key: project(
+            [float(point[key]) for point in trend],
+            horizon_months,
+            damping=TREND_DAMPING[key],
+        )
+        for key in keys
     }
-
     last_point = trend[-1]
     last_month = datetime.strptime(last_point["month"], "%b %Y")
-    projection = []
-
-    current = {
-        "homeValue": float(last_point["homeValue"]),
-        "rent": float(last_point["rent"]),
-        "rentBurden": float(last_point["rentBurden"]),
-        "vacancyRate": float(last_point["vacancyRate"]),
-    }
-
-    for index in range(1, horizon_months + 1):
-        for key, delta in deltas.items():
-            current[key] += delta
-
-        projection.append(
-            {
-                "month": format_month(add_months(last_month, index)),
-                "homeValue": round(current["homeValue"]),
-                "rent": round(current["rent"]),
-                "rentBurden": round(current["rentBurden"], 1),
-                "vacancyRate": round(current["vacancyRate"], 2),
-                "forecast": True,
-            }
-        )
+    projection = [
+        {
+            "month": format_month(add_months(last_month, step + 1)),
+            "homeValue": round(paths["homeValue"][step]),
+            "rent": round(paths["rent"][step]),
+            "rentBurden": round(paths["rentBurden"][step], 1),
+            "vacancyRate": round(paths["vacancyRate"][step], 2),
+            "forecast": True,
+        }
+        for step in range(horizon_months)
+    ]
 
     return {
         "marketId": market["id"],
@@ -66,20 +95,6 @@ def build_forecast(
         },
         "projection": projection,
     }
-
-
-def average_delta(
-    trend: list[dict[str, Any]],
-    key: str,
-    window: int = 3,
-) -> float:
-    start_index = max(1, len(trend) - window)
-    values = [
-        float(trend[index][key]) - float(trend[index - 1][key])
-        for index in range(start_index, len(trend))
-    ]
-
-    return sum(values) / len(values)
 
 
 def add_months(value: datetime, months: int) -> datetime:

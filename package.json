@@ -12,6 +12,7 @@
     "ingest:api": "backend/.venv/bin/python backend/ingest_data.py",
     "refresh:data": "backend/.venv/bin/python backend/refresh_data.py",
     "catalog:expand": "backend/.venv/bin/python backend/expand_catalog.py",
+    "backtest": "backend/.venv/bin/python backend/backtest.py",
     "test:api": "backend/.venv/bin/python -m unittest discover backend/tests",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
@@ -25,8 +26,10 @@
     "lucide-react": "^1.8.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
+    "react-markdown": "^10.1.0",
     "react-router-dom": "^7.14.1",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

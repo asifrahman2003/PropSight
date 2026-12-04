@@ -26,6 +26,11 @@ const CompareMarketsPage = lazy(() =>
     default: module.CompareMarketsPage,
   })),
 )
+const AskPage = lazy(() =>
+  import('./pages/AskPage').then((module) => ({
+    default: module.AskPage,
+  })),
+)
 const DealFinderPage = lazy(() =>
   import('./pages/DealFinderPage').then((module) => ({
     default: module.DealFinderPage,
@@ -110,6 +115,10 @@ const router = createBrowserRouter([
       {
         path: 'deals',
         element: withSuspense(<DealFinderPage />),
+      },
+      {
+        path: 'ask',
+        element: withSuspense(<AskPage />),
       },
       {
         path: 'calculator',

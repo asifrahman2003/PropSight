@@ -7,6 +7,9 @@ const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504])
 
 export const hasApiBaseUrl = Boolean(API_BASE_URL)
 
+/** Full URL for an API path, for requests that apiRequest() can't make (streams). */
+export const apiUrl = (path: string) => `${API_BASE_URL}${path}`
+
 export class ApiError extends Error {
   status: number
 

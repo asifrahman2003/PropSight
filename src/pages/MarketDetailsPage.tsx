@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ForecastProjectionChart } from '../components/charts/ForecastProjectionChart'
 import {
-  MarketPressureChart,
   MarketTrendChart,
+  YearlyPressureChart,
 } from '../components/charts/MarketTrendChart'
 import { InsightBadge } from '../components/market/InsightBadge'
 import { MetricCard } from '../components/market/MetricCard'
@@ -13,17 +13,9 @@ import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
 import { useWatchlist } from '../context/watchlist'
 import { marketsApi } from '../services/marketsApi'
-import type { Insight, MarketData, MarketForecast, TrendPoint } from '../types/market'
+import type { Insight, MarketData, MarketForecast } from '../types/market'
 import { calculatorLink } from '../utils/calculatorLink'
 import { compactNumber, currency, percent } from '../utils/formatters'
-
-// Vacancy and rent burden are only known as a single current value today, and
-// the backend repeats that value for every month. A chart of that series is a
-// flat line that looks like real history, so only chart series that change.
-const hasSeriesHistory = (
-  trend: TrendPoint[],
-  key: 'rentBurden' | 'vacancyRate',
-) => new Set(trend.map((point) => point[key])).size > 1
 
 export const MarketDetailsPage = () => {
   const { id } = useParams()
@@ -119,11 +111,9 @@ export const MarketDetailsPage = () => {
   const saved = isSaved(market.id)
   const hasRentBurden = market.dataCoverage?.rentBurden !== false
   const hasVacancy = market.dataCoverage?.vacancyRate !== false
+  // At least two yearly points are needed to draw a trend.
   const hasPressureHistory =
-    hasRentBurden &&
-    hasVacancy &&
-    (hasSeriesHistory(market.trend, 'rentBurden') ||
-      hasSeriesHistory(market.trend, 'vacancyRate'))
+    (market.yearly?.filter((entry) => entry.rentBurden !== null).length ?? 0) >= 2
 
   return (
     <div className="space-y-7">
@@ -169,6 +159,19 @@ export const MarketDetailsPage = () => {
             <InsightBadge key={insight.label} insight={insight} />
           ))}
         </div>
+
+        {market.dataWarnings?.length ? (
+          <div className="mt-5 space-y-1.5 border-l-2 border-amber-500/60 pl-3">
+            <p className="text-xs font-semibold uppercase tracking-widest text-amber-300/80">
+              Data note
+            </p>
+            {market.dataWarnings.map((warning) => (
+              <p key={warning} className="text-sm leading-relaxed text-zinc-400">
+                {warning}
+              </p>
+            ))}
+          </div>
+        ) : null}
       </motion.section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -252,8 +255,8 @@ export const MarketDetailsPage = () => {
 
       <section className="grid gap-4 xl:grid-cols-2">
         <MarketTrendChart data={market.trend} />
-        {hasPressureHistory ? (
-          <MarketPressureChart data={market.trend} />
+        {hasPressureHistory && market.yearly ? (
+          <YearlyPressureChart data={market.yearly} />
         ) : hasRentBurden && hasVacancy ? (
           <article className="flex min-h-72 items-center justify-center border border-white/10 bg-black p-6 text-center">
             <div className="max-w-sm">
@@ -265,8 +268,8 @@ export const MarketDetailsPage = () => {
               </p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-500">
                 Rental vacancy {percent(market.metrics.vacancyRate)} / Rent burden{' '}
-                {percent(market.metrics.rentBurden)}. Monthly history
-                is not available yet, so no trend is charted.
+                {percent(market.metrics.rentBurden)}. The Census does not
+                publish yearly figures for this city, so no trend is charted.
               </p>
             </div>
           </article>
@@ -313,7 +316,7 @@ export const MarketDetailsPage = () => {
                     <p className="font-semibold text-white">{point.month}</p>
                     <p className="mt-1 text-zinc-500">
                       Rent {currency(point.rent)}
-                      {hasPressureHistory ? ` / Vacancy ${percent(point.vacancyRate)}` : ''}
+
                     </p>
                   </div>
                     <p className="whitespace-nowrap font-mono text-xs text-amber-300 sm:text-sm">
@@ -329,6 +332,26 @@ export const MarketDetailsPage = () => {
                 {forecast.generatedFrom.startMonth} and{' '}
                 {forecast.generatedFrom.endMonth}. This is a directional
                 baseline, not investment advice.
+              </p>
+            ) : null}
+
+            {forecast.accuracy?.market.rentMape3m != null &&
+            forecast.accuracy.market.homeValueMape3m != null ? (
+              <p className="mt-3 text-xs leading-relaxed text-zinc-500">
+                <span className="font-semibold text-zinc-300">Track record: </span>
+                replayed on {market.city}'s history since{' '}
+                {forecast.accuracy.backtestPeriod?.start.slice(0, 4)}, 3-month
+                forecasts missed by {percent(forecast.accuracy.market.homeValueMape3m)}{' '}
+                on home value and {percent(forecast.accuracy.market.rentMape3m)} on
+                rent on average
+                {forecast.accuracy.overall?.homeValue != null &&
+                forecast.accuracy.overall.rent != null
+                  ? ` (all markets: ${percent(forecast.accuracy.overall.homeValue)} and ${percent(forecast.accuracy.overall.rent)})`
+                  : ''}
+                .{' '}
+                <Link to="/methodology" className="underline underline-offset-2 hover:text-zinc-300">
+                  How this is measured
+                </Link>
               </p>
             ) : null}
           </article>

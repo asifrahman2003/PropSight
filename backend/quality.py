@@ -172,11 +172,14 @@ PLACE_VALUE_RANGES = {
     "renterOccupiedUnits": (100.0, 10_000_000.0),
     "forRentUnits": (0.0, 1_000_000.0),
     "rentedNotOccupiedUnits": (0.0, 1_000_000.0),
-    # Census tops this measure out at 50 (meaning 50% or more).
-    "medianRentBurden": (5.0, 50.0),
-    # Census tops taxes out at 10,001 ($10,000+) and values at 2,000,001.
+    # The 5-year survey caps this at 50 ("50% or more"); the 1-year survey can
+    # report slightly higher (Menifee, CA: 51 in 2025).
+    "medianRentBurden": (5.0, 60.0),
+    # Taxes are capped at 10,001 ($10,000+). Home values are capped at
+    # 2,000,001 in the 5-year survey but not the 1-year (Sunnyvale, CA:
+    # $2,089,200 in 2025).
     "medianRealEstateTaxes": (50.0, 10_001.0),
-    "medianOwnerHomeValue": (20_000.0, 2_000_001.0),
+    "medianOwnerHomeValue": (20_000.0, 5_000_000.0),
 }
 
 ACS_REQUIRED_METRICS = [
@@ -189,6 +192,14 @@ ACS_REQUIRED_METRICS = [
     "medianOwnerHomeValue",
 ]
 
+# The 1-year survey's rental vacancy detail (B25004) is published for only
+# some cities, so it is optional there; everything else is required.
+ACS1_REQUIRED_METRICS = [
+    metric
+    for metric in ACS_REQUIRED_METRICS
+    if metric not in {"forRentUnits", "rentedNotOccupiedUnits"}
+]
+
 MAX_RENTAL_VACANCY = 30.0
 
 
@@ -198,8 +209,13 @@ def check_place_source(
     required_metrics: list[str],
     catalog: set[tuple[str, str]],
     previous_count: int,
+    min_coverage: float = MIN_CATALOG_COVERAGE,
 ) -> QualityReport:
-    """Check a once-a-year Census source (one value per place and metric)."""
+    """Check a once-a-year Census source (one value per place and metric).
+
+    ``min_coverage`` is lower for sources that only cover some cities by
+    design (the ACS 1-year survey skips places under 65,000 people).
+    """
     values: dict[str, dict[tuple[str, str], float]] = defaultdict(dict)
 
     for observation in observations:
@@ -234,10 +250,10 @@ def check_place_source(
             f"{city.title()}, {state.upper()}" for city, state in catalog - covered
         )
 
-        if len(covered) < MIN_CATALOG_COVERAGE * len(catalog):
+        if len(covered) < min_coverage * len(catalog):
             report.errors.append(
                 f"Only {len(covered)} of {len(catalog)} catalog cities have "
-                f"{label} {metric} (need {MIN_CATALOG_COVERAGE:.0%})."
+                f"{label} {metric} (need {min_coverage:.0%})."
             )
         elif missing:
             report.warnings.append(

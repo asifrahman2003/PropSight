@@ -29,6 +29,9 @@ PropSight is a React-based PropTech analytics platform for exploring U.S. housin
   rate for a typical home at today's mortgage rate, using each city's real
   rental vacancy and property tax rate; filters by price, state, and minimum
   return, and opens any result in the calculator
+- Ask PropSight: an AI analyst (Claude Haiku 5.5) that answers questions by
+  calling PropSight's own data tools, cites the source of every figure, and
+  links each city it names
 - Compare markets page (2 to 4 markets side-by-side)
 - Leaflet map with pan/zoom, market markers, coordinates, and GeoJSON-style features
 - Investment calculator page:
@@ -110,6 +113,12 @@ printed by the newest terminal process.
 | `PROPSIGHT_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated origins allowed to call the API from a browser |
 | `PROPSIGHT_TRUST_PROXY` | off | Set to `1` behind a hosting proxy so rate limits use the visitor's IP |
 | `PROPSIGHT_DB_PATH` | `backend/propsight.db` | SQLite database file |
+| `PROPSIGHT_SIGNUPS_PER_HOUR` | `10` | Sign-ups allowed per IP address per hour |
+| `ANTHROPIC_API_KEY` | unset | Enables the AI analyst; without it `/agent/chat` returns 503 |
+| `PROPSIGHT_AGENT_DAILY_LIMIT` | `20` | AI analyst questions per signed-in user per day (UTC) |
+| `PROPSIGHT_AGENT_GLOBAL_DAILY_LIMIT` | `200` | AI analyst questions per day for all users combined |
+| `PROPSIGHT_AGENT_MODEL` | `claude-haiku-5-5` | Model the analyst uses |
+| `PROPSIGHT_AGENT_EFFORT` | `medium` | Reasoning effort (`low`, `medium`, `high`) |
 
 Sign-in is rate limited: 5 failed attempts per email or 20 per IP address in 15
 minutes, and 10 sign-ups per IP address per hour. Limits are kept in memory, so
@@ -120,6 +129,10 @@ they apply per process and reset when the server restarts.
 - `GET /health`
 - `GET /data-sources`
 - `GET /indicators` (latest 30-year mortgage rate)
+- `GET /forecast/accuracy` (latest backtest of the forecast against history)
+- `GET /agent/status` (whether the AI analyst is available, questions left today)
+- `POST /agent/chat` (signed in; `{"messages": [{"role": "user", "content": "..."}]}`,
+  streams server-sent events: `text`, `tool`, `tool_done`, `error`, `done`)
 - `GET /deals` (Deal Finder; optional `maxPrice`, `downPaymentPercent`,
   `mortgageRate`, `minCashOnCash`, `state`, `sort` = `cashOnCash` | `cashFlow` |
   `capRate`, `limit`, `insurancePercent`, `maintenancePercent`)
@@ -138,6 +151,28 @@ they apply per process and reset when the server restarts.
 - `DELETE /saved-markets/<market_id>`
 
 Authenticated routes use `Authorization: Bearer <token>`.
+
+## AI Analyst
+
+`/ask` is a chat with an AI analyst built on the Claude API. The agent loop is
+written out in [backend/analyst.py](backend/analyst.py): Claude decides which
+tools to call, the server runs them, and the answer streams to the browser
+over server-sent events, with each tool call shown as it happens.
+
+- **Tools** ([backend/analyst_tools.py](backend/analyst_tools.py)) wrap existing
+  app functions: search and rank markets, market detail, compare, Deal Finder,
+  an investment scenario, forecast with backtested accuracy, the mortgage rate,
+  and data freshness. Each returns compact JSON with a source and date for
+  every figure, and validates its own input.
+- **Grounding:** the system prompt requires every number to come from a tool
+  result and to be cited; tool results are treated as data, not instructions.
+- **Cost control:** Claude Haiku 5.5 with prompt caching (about $0.002 per
+  question), sign-in required, a per-user and an all-user daily question cap,
+  and a budget of 12 lookups per answer, after which the analyst must answer
+  with the data it has. Each answer's cost is recorded in `agent_usage`.
+- **Tests** use a scripted fake client, so they run offline at no cost.
+
+Set `ANTHROPIC_API_KEY` to enable it; see the environment variables above.
 
 ## Data And Tests
 
@@ -198,6 +233,21 @@ some cities differently ("Nashville-Davidson metropolitan government" vs
 them. Existing markets are left unchanged, and a full refresh runs afterwards
 so new cities get every metric.
 
+### Forecast accuracy
+
+`npm run backtest` replays every market's Zillow history since 2019: each
+month, the 3-month forecast is made from only the data available then and
+compared with what Zillow later reported, alongside a naive "no change"
+forecast. The refresh runs it automatically. Results are served at
+`GET /forecast/accuracy`, shown on the Methodology page, and each market's own
+3-month error appears next to its forecast. Markets whose rent index moved 15%+
+in a year, or whose forecast error is 3x the typical market's, get a data note.
+
+The forecast carries the average of the last three monthly changes forward:
+at full strength for home values and half strength for rents. Half strength
+was chosen on 2019-2023 data and checked on 2024-2026 data the choice never
+saw (rent 3-month error 1.25% vs 1.52% at full strength).
+
 ### Refreshing data
 
 To refresh every market already in the catalog, run:
@@ -212,7 +262,8 @@ npm run refresh:data -- --dry-run # download and check only; change nothing
 | Zillow Research ZHVI / ZORI | Home values, rents, growth, 12-month trends (by city) | Monthly | None |
 | Zillow Research metro data | Days to pending, share of listings with price cuts, sale-to-list ratio (each city shows its metro's) | Monthly | None |
 | U.S. Census Population Estimates | City population (July 1) | Yearly | None |
-| U.S. Census ACS 5-year | Rental vacancy rate, rent burden, effective property tax rate | Yearly | `CENSUS_API_KEY` |
+| U.S. Census ACS 5-year | Rental vacancy rate (every city), fallback rent burden and property tax | Yearly | `CENSUS_API_KEY` |
+| U.S. Census ACS 1-year | Current rent burden and property tax, plus yearly history since 2015 (cities of 65,000+) | Yearly | `CENSUS_API_KEY` |
 | Freddie Mac PMMS via FRED | 30-year fixed mortgage rate (calculator default, `GET /indicators`) | Weekly | None |
 
 Get a free Census key at <https://api.census.gov/data/key_signup.html> and
@@ -223,6 +274,13 @@ The refresh keeps only the rows for catalog cities and runs quality checks
 before writing anything. If any check fails, the database is left unchanged
 and the command exits with status 1. Each run is recorded and shown on the
 Data Sources page.
+
+Rent burden and property tax use the newest 1-year survey (2025), which is
+more current than the 5-year survey's 2020-2024 average. Rental vacancy stays
+on the 5-year survey for every city: the 1-year survey publishes vacancy detail
+for only about a third of these cities, and mixing vintages would make cities
+incomparable. Each market page charts its yearly 1-year history; 2020 is
+missing because the Census did not publish it.
 
 How the Census-derived metrics are calculated:
 

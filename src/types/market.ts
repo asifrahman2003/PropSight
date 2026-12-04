@@ -36,6 +36,11 @@ export type MarketData = {
   marketSpeed?: MarketSpeed
   /** Effective annual property tax, percent of home value (Census ACS). */
   propertyTaxRate?: number
+  forecastAccuracy?: ForecastAccuracy
+  /** Plain-language notes about unusual or unreliable data for this market. */
+  dataWarnings?: string[]
+  /** Yearly Census ACS 1-year figures; years without a survey are absent. */
+  yearly?: YearlyStat[]
   dataCoverage?: {
     vacancyRate: boolean
     rentBurden: boolean
@@ -111,6 +116,41 @@ export type MarketForecast = {
     endMonth: string
   } | null
   projection: ForecastPoint[]
+  /** How far off this method has been, measured by replaying history. */
+  accuracy?: {
+    market: ForecastAccuracy
+    /** Average 3-month miss across all markets, percent. */
+    overall: { homeValue: number | null; rent: number | null } | null
+    backtestPeriod: { start: string; end: string | null } | null
+  }
+}
+
+export type ForecastAccuracy = {
+  /** This market's average 3-month forecast miss, percent. */
+  homeValueMape3m: number | null
+  rentMape3m: number | null
+}
+
+export type BacktestSummaryRow = {
+  cases: number
+  mape: number | null
+  medianApe: number | null
+  naiveMape: number | null
+  beatsNaiveShare: number | null
+}
+
+export type BacktestSummary = {
+  createdAt: string
+  method: string
+  comparedWith: string
+  start: string
+  outOfSampleStart: string
+  end: string | null
+  markets: number
+  metrics: Record<
+    'homeValue' | 'rent',
+    Record<'1' | '2' | '3', { all: BacktestSummaryRow; outOfSample: BacktestSummaryRow }>
+  >
 }
 
 export type InsightTone = 'positive' | 'caution' | 'neutral'
@@ -118,4 +158,10 @@ export type InsightTone = 'positive' | 'caution' | 'neutral'
 export type Insight = {
   label: string
   tone: InsightTone
+}
+
+export type YearlyStat = {
+  year: number
+  rentalVacancy: number | null
+  rentBurden: number | null
 }

@@ -1,5 +1,6 @@
 import { mockMarkets } from '../data/mockMarkets'
 import type {
+  BacktestSummary,
   ForecastPoint,
   Insight,
   MarketData,
@@ -114,6 +115,9 @@ export const marketsApi = {
         }
       },
     ),
+
+  getForecastAccuracy: () =>
+    apiRequest<BacktestSummary>('/forecast/accuracy'),
 
   getForecast: (marketId: string, months = 3) =>
     withMockFallback(
@@ -335,7 +339,8 @@ const createFallbackForecast = (
   const horizonMonths = Math.max(1, Math.min(months, 12))
   const deltas = {
     homeValue: averageDelta(market.trend, 'homeValue'),
-    rent: averageDelta(market.trend, 'rent'),
+    // Half-strength for rents, matching the backend (backend/forecasting.py).
+    rent: averageDelta(market.trend, 'rent') * 0.5,
     rentBurden: averageDelta(market.trend, 'rentBurden'),
     vacancyRate: averageDelta(market.trend, 'vacancyRate'),
   }

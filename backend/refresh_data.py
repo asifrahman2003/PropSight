@@ -10,8 +10,10 @@ Sources:
     Zillow metro market speed   days to pending, price cuts, sale-to-list
                                 (monthly, by metro; each city gets its metro's)
     Census Population Estimates city population (yearly, no key needed)
-    Census ACS 5-year           rental vacancy and rent burden
+    Census ACS 5-year           rental vacancy, rent burden, property tax
                                 (yearly; needs CENSUS_API_KEY, skipped without it)
+    Census ACS 1-year           the same, more current, for cities of 65,000+,
+                                plus their yearly history since 2015 (same key)
     FRED                        30-year mortgage rate (weekly, no key needed)
 
 Every source is fetched and checked before anything is written. If any check
@@ -36,8 +38,10 @@ from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
 
+from backtest import load_and_store as run_and_store_backtest
 from database import (
     count_source_observations,
+    promote_acs1_history,
     fetch_all_markets,
     finish_pipeline_run,
     initialize_database,
@@ -50,8 +54,10 @@ from database import (
 )
 from ingestion.census import (
     CensusApiError,
+    acs1_years,
     build_acs_place_observations,
     fetch_acs_places,
+    latest_acs1_year,
 )
 from ingestion.fred import FRED_CSV_URL, FRED_SERIES, parse_fred_csv
 from ingestion.models import SourceObservation
@@ -62,6 +68,7 @@ from ingestion.population import (
 )
 from ingestion.zillow import parse_zillow_csv
 from quality import (
+    ACS1_REQUIRED_METRICS,
     ACS_REQUIRED_METRICS,
     QualityReport,
     check_national_series,
@@ -97,11 +104,19 @@ ZILLOW_METRO_EXPORTS = {
     ),
 }
 
+# Share of catalog cities that must appear in the latest ACS 1-year survey.
+ACS1_MIN_COVERAGE = 0.5
+
 # The weekly mortgage rate is reported as stale after this many days.
 MORTGAGE_RATE_STALE_DAYS = 21
 
 Downloader = Callable[[str, Path], None]
 AcsFetcher = Callable[[str], list[dict[str, Any]]]
+Acs1Fetcher = Callable[[str, int], list[dict[str, Any]]]
+
+
+def fetch_acs1_places(api_key: str, year: int) -> list[dict[str, Any]]:
+    return fetch_acs_places(api_key, year, dataset="acs1")
 StagedRows = dict[tuple[str, str], list[SourceObservation]]
 
 
@@ -297,6 +312,47 @@ def collect_acs(
     return {("census_acs", metric): rows for metric, rows in by_metric.items()}, report
 
 
+def collect_acs1(
+    catalog: set[tuple[str, str]],
+    api_key: str,
+    fetch_acs1: Acs1Fetcher,
+    years: list[int],
+) -> tuple[StagedRows, QualityReport]:
+    """Every 1-year survey since 2015; the latest year is quality-checked."""
+    by_metric: dict[str, list[SourceObservation]] = defaultdict(list)
+    latest: list[SourceObservation] = []
+
+    for year in years:
+        print(f"Fetching Census ACS 1-year {year}...", file=sys.stderr)
+        observations = in_catalog(
+            [
+                observation
+                for profile in fetch_acs1(api_key, year)
+                for observation in build_acs_place_observations(profile, source="census_acs1")
+            ],
+            catalog,
+        )
+
+        for observation in observations:
+            by_metric[observation.metric].append(observation)
+
+        if year == max(years):
+            latest = observations
+
+    report = check_place_source(
+        f"acs1 {max(years)}",
+        latest,
+        ACS1_REQUIRED_METRICS,
+        catalog,
+        # Compare like with like: the latest year's rows only.
+        previous_count=count_source_observations("census_acs1") // max(len(years), 1),
+        # Cities without 1-year data keep their 5-year figures; only a
+        # near-total gap points to a broken download.
+        min_coverage=ACS1_MIN_COVERAGE,
+    )
+    return {("census_acs1", metric): rows for metric, rows in by_metric.items()}, report
+
+
 def run_refresh(
     csv_dir: Path | None = None,
     dry_run: bool = False,
@@ -304,6 +360,8 @@ def run_refresh(
     download: Downloader = download_file,
     census_api_key: str | None = None,
     fetch_acs: AcsFetcher = fetch_acs_places,
+    fetch_acs1: Acs1Fetcher = fetch_acs1_places,
+    acs1_year_list: list[int] | None = None,
 ) -> dict[str, Any]:
     """Run the refresh and return its summary; ``summary["status"]`` says how it went."""
     initialize_database()
@@ -352,6 +410,19 @@ def run_refresh(
 
             staged.update(acs_rows)
             reports.append(("census_acs", acs_report))
+
+            if acs_report.ok:
+                try:
+                    years = acs1_year_list or acs1_years(latest_acs1_year(today.year))
+                    acs1_rows, acs1_report = collect_acs1(
+                        catalog, census_api_key, fetch_acs1, years
+                    )
+                except CensusApiError as error:
+                    acs1_rows = {}
+                    acs1_report = QualityReport(metric="acs1", errors=[str(error)])
+
+                staged.update(acs1_rows)
+                reports.append(("census_acs1", acs1_report))
         else:
             skipped_sources.append(
                 {
@@ -376,7 +447,10 @@ def run_refresh(
             promotions = [promote_zillow_observations(), promote_metro_market_speed()]
 
             if census_api_key:
-                promotions.append(promote_census_observations())
+                promotions.append(promote_census_observations("census_acs"))
+                # 1-year figures replace 5-year ones where a city has them.
+                promotions.append(promote_census_observations("census_acs1"))
+                promotions.append(promote_acs1_history())
 
             # Last, so the current population estimate wins over ACS.
             promotions.append(promote_population_estimates())
@@ -386,6 +460,14 @@ def run_refresh(
             summary["skipped"] = [
                 item for result in promotions for item in result["skipped"]
             ]
+            # Re-measure forecast accuracy on the refreshed history.
+            backtest = run_and_store_backtest()
+            summary["backtest"] = {
+                "markets": backtest["summary"]["markets"],
+                "flaggedMarkets": sum(
+                    1 for market in backtest["markets"].values() if market["warnings"]
+                ),
+            }
             summary["status"] = "succeeded"
     except BaseException as error:  # also record Ctrl+C as a failed run
         summary["status"] = "failed"

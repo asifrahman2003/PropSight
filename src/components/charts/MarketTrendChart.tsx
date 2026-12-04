@@ -9,7 +9,7 @@ import {
   YAxis,
 } from 'recharts'
 import { useAnimationSettings } from '../../context/animation'
-import type { TrendPoint } from '../../types/market'
+import type { TrendPoint, YearlyStat } from '../../types/market'
 import { currency, percent } from '../../utils/formatters'
 import { RESPONSIVE_CHART_INITIAL_DIMENSION } from './chartConfig'
 
@@ -111,20 +111,44 @@ export const MarketTrendChart = ({ data }: MarketTrendChartProps) => {
   )
 }
 
-type PressureChartProps = {
-  data: TrendPoint[]
+type YearlyPressureChartProps = {
+  data: YearlyStat[]
 }
 
-export const MarketPressureChart = ({ data }: PressureChartProps) => {
+/** Every year from the first to the last, with gaps (e.g. 2020) left empty. */
+const withGapYears = (data: YearlyStat[]) => {
+  if (!data.length) return []
+
+  const byYear = new Map(data.map((entry) => [entry.year, entry]))
+  const first = data[0].year
+  const last = data[data.length - 1].year
+
+  return Array.from({ length: last - first + 1 }, (_, index) => {
+    const year = first + index
+    const entry = byYear.get(year)
+
+    return {
+      year: String(year),
+      rentBurden: entry?.rentBurden ?? null,
+      rentalVacancy: entry?.rentalVacancy ?? null,
+    }
+  })
+}
+
+export const YearlyPressureChart = ({ data }: YearlyPressureChartProps) => {
   const motion = useAnimationSettings()
+  const points = withGapYears(data)
+  const hasVacancy = data.some((entry) => entry.rentalVacancy !== null)
+  const first = points[0]?.year
+  const last = points[points.length - 1]?.year
 
   return (
     <article className="min-w-0 border border-white/10 bg-black p-4 md:p-5">
       <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
-        Market Pressure
+        Market Pressure · {first}-{last}
       </p>
       <p className="mt-1 font-heading text-base font-semibold text-white">
-        Rent Burden vs Rental Vacancy
+        Rent Burden{hasVacancy ? ' vs Rental Vacancy' : ''} by year
       </p>
       <div className="mt-4 h-60 min-w-0 w-full sm:mt-5 sm:h-72">
         <ResponsiveContainer
@@ -132,36 +156,38 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
           height="100%"
           initialDimension={RESPONSIVE_CHART_INITIAL_DIMENSION}
         >
-          <LineChart data={data}>
+          <LineChart data={points}>
             <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
-            <XAxis
-              dataKey="month"
-              tick={TICK}
-              axisLine={false}
-              tickLine={false}
-              minTickGap={24}
-            />
+            <XAxis dataKey="year" tick={TICK} axisLine={false} tickLine={false} minTickGap={12} />
             <YAxis
               yAxisId="rentBurden"
               tick={TICK}
               axisLine={false}
               tickLine={false}
               tickFormatter={(v) => `${v}%`}
+              domain={['dataMin - 1', 'dataMax + 1']}
+              allowDecimals={false}
               width={42}
             />
-            <YAxis
-              yAxisId="vacancy"
-              orientation="right"
-              tick={TICK}
-              axisLine={false}
-              tickLine={false}
-              tickFormatter={(v) => `${v}%`}
-              width={42}
-            />
+            {hasVacancy ? (
+              <YAxis
+                yAxisId="vacancy"
+                orientation="right"
+                tick={TICK}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={(v) => `${v}%`}
+                domain={[0, 'dataMax + 1']}
+                allowDecimals={false}
+                width={42}
+              />
+            ) : null}
             <Tooltip
               contentStyle={tooltipStyle}
               labelStyle={{ color: '#71717a', marginBottom: 4 }}
-              formatter={(value, name) => [percent(Number(value)), name]}
+              formatter={(value, name) =>
+                value == null ? ['Not published', name] : [percent(Number(value)), name]
+              }
             />
             <Legend wrapperStyle={{ fontSize: 11, color: '#71717a' }} />
             <Line
@@ -171,29 +197,40 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
               name="Rent Burden"
               stroke="#e4e4e7"
               strokeWidth={2}
-              dot={false}
+              dot={{ r: 2.5, fill: '#e4e4e7', strokeWidth: 0 }}
+              connectNulls={false}
               isAnimationActive={!motion.reducedMotion}
               animationDuration={motion.durations.chartDraw}
               animationEasing={motion.easings.chart}
-              activeDot={{ r: 4, fill: '#e4e4e7', strokeWidth: 0 }}
             />
-            <Line
-              yAxisId="vacancy"
-              type="monotone"
-              dataKey="vacancyRate"
-              name="Rental Vacancy"
-              stroke="#818cf8"
-              strokeWidth={2}
-              dot={false}
-              isAnimationActive={!motion.reducedMotion}
-              animationBegin={120}
-              animationDuration={motion.durations.chartDraw}
-              animationEasing={motion.easings.chart}
-              activeDot={{ r: 4, fill: '#818cf8', strokeWidth: 0 }}
-            />
+            {hasVacancy ? (
+              <Line
+                yAxisId="vacancy"
+                type="monotone"
+                dataKey="rentalVacancy"
+                name="Rental Vacancy"
+                stroke="#818cf8"
+                strokeWidth={2}
+                dot={{ r: 2.5, fill: '#818cf8', strokeWidth: 0 }}
+                connectNulls={false}
+                isAnimationActive={!motion.reducedMotion}
+                animationBegin={120}
+                animationDuration={motion.durations.chartDraw}
+                animationEasing={motion.easings.chart}
+              />
+            ) : null}
           </LineChart>
         </ResponsiveContainer>
       </div>
+      <p className="mt-3 text-xs leading-relaxed text-zinc-600">
+        Census ACS 1-year estimates, which have wider margins of error than the 5-year
+        survey. 2020 was not published because of the pandemic.{' '}
+        {hasVacancy
+          ? 'Gaps in vacancy are years the Census did not publish it for this city.'
+          : 'The Census does not publish yearly rental vacancy for this city.'}{' '}
+        The rental vacancy card above uses the 2020-2024 5-year estimate, available for
+        every city.
+      </p>
     </article>
   )
 }

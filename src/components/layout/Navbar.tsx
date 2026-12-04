@@ -91,11 +91,26 @@ export const Navbar = ({ onOpenCommandPalette }: NavbarProps) => {
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="inline-flex h-9 items-center gap-2 rounded-[6px] border border-white/15 px-3 text-sm font-medium text-zinc-200 transition hover:border-white/25 hover:bg-white/5"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[6px] border border-white/15 text-zinc-400 transition hover:border-white/25 hover:bg-white/5 hover:text-white"
+            aria-label="Search markets (Cmd+K)"
+            title="Search markets (⌘K)"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+          <NavLink
+            to="/ask"
+            className={({ isActive }) =>
+              [
+                'inline-flex h-9 items-center gap-2 rounded-[6px] border px-3 text-sm font-medium transition',
+                isActive
+                  ? 'border-white bg-white text-black'
+                  : 'border-white/15 text-zinc-200 hover:border-white/25 hover:bg-white/5',
+              ].join(' ')
+            }
           >
             <Sparkles className="h-4 w-4" />
             Ask PropSight
-          </button>
+          </NavLink>
           {user ? (
             <>
               <NavLink
@@ -124,6 +139,13 @@ export const Navbar = ({ onOpenCommandPalette }: NavbarProps) => {
         </div>
 
         <div className="flex items-center gap-2 lg:hidden">
+          <NavLink
+            to="/ask"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[6px] border border-white/15 text-zinc-300 transition hover:border-white/30 hover:bg-white/5 hover:text-white"
+            aria-label="Ask PropSight"
+          >
+            <Sparkles className="h-4 w-4" />
+          </NavLink>
           <button
             type="button"
             onClick={onOpenCommandPalette}
