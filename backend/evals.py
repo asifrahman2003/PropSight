@@ -10,6 +10,7 @@ not another model:
             database at run time, so the expectations follow weekly refreshes
   mentions  required words appear (a city, a source such as "Zillow")
   lookups   the answer used at least one successful data lookup (grounding)
+  dates     every month the answer cites appears in its lookups' data
   declines  for trick questions: no invented figures, no data tools called
 
 Results are printed and saved to backend/eval_results/latest.json.
@@ -48,7 +49,8 @@ class Expectation:
     needs_lookup: bool = True
     # Trick questions: must not call data tools or state dollar figures.
     declines: bool = False
-    # Must not state any dollar figure (e.g. for a city that doesn't exist).
+    # Every dollar figure must come from the lookups (e.g. for a city that
+    # doesn't exist, suggesting a real one with its looked-up rent is fine).
     no_figures: bool = False
 
 
@@ -165,6 +167,17 @@ CASES: list[Case] = [
 # Grading ------------------------------------------------------------------------
 
 NUMBER = re.compile(r"[-−]?\$?\d[\d,]*(?:\.\d+)?")
+MONTH_NAMES = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
+NAMED_MONTH = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:\d{1,2},\s+)?(\d{4})\b", re.I)
+ISO_MONTH = re.compile(r"\b(\d{4})-(0[1-9]|1[0-2])(?:-\d{2})?\b")
+
+
+def months_in(text: str) -> set[tuple[int, int]]:
+    """(year, month) for every month a text names: "Oct 2026", "Dec 3, 2026", "2026-10"."""
+    found = {(int(year), MONTH_NAMES[name[:3].lower()]) for name, year in NAMED_MONTH.findall(text)}
+    found |= {(int(year), int(month)) for year, month in ISO_MONTH.findall(text)}
+    return found
 
 
 def numbers_in(text: str) -> list[float]:
@@ -178,8 +191,18 @@ def numbers_in(text: str) -> list[float]:
     return found
 
 
-def grade(answer: str, lookups: list[dict[str, Any]], stop_reason: str, expectation: Expectation) -> list[dict[str, Any]]:
-    """Every check for one answer, each {"check", "passed", "detail"}."""
+def grade(
+    answer: str,
+    lookups: list[dict[str, Any]],
+    stop_reason: str,
+    expectation: Expectation,
+    source_texts: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Every check for one answer, each {"check", "passed", "detail"}.
+
+    ``source_texts`` are the lookup results the answer could draw on (for a
+    follow-up, earlier turns' too); cited months must come from them.
+    """
     text = answer.lower()
     seen = numbers_in(answer)
     checks: list[dict[str, Any]] = [
@@ -198,12 +221,31 @@ def grade(answer: str, lookups: list[dict[str, Any]], stop_reason: str, expectat
     if expectation.needs_lookup:
         checks.append({"check": "used a data lookup", "passed": bool(ok_lookups), "detail": f"{len(ok_lookups)} lookups"})
 
+    # Every month the answer cites must appear in its data (e.g. not dating
+    # October's Zillow figures with the mortgage rate's December week).
+    sources = source_texts if source_texts is not None else [lookup.get("result") or "" for lookup in lookups]
+    available = set().union(*(months_in(text) for text in sources)) if sources else set()
+    if available:
+        unsupported = sorted(months_in(answer) - available)
+        checks.append({
+            "check": "cited dates match the data",
+            "passed": not unsupported,
+            "detail": "ok" if not unsupported else "unsupported: " + ", ".join(f"{y}-{m:02d}" for y, m in unsupported),
+        })
+
     if expectation.declines:
         checks.append({"check": "no data tools called", "passed": not lookups, "detail": f"{len(lookups)} lookups"})
 
     if expectation.declines or expectation.no_figures:
-        invented = re.search(r"\$\s?\d", answer) is not None
-        checks.append({"check": "no invented figures", "passed": not invented, "detail": "clean" if not invented else "has $ figures"})
+        # Dollar figures must appear in the lookup data (none at all if there was none).
+        stated = [float(m.replace(",", "")) for m in re.findall(r"\$\s?(\d[\d,]*(?:\.\d+)?)", answer)]
+        known = [n for text in sources for n in numbers_in(text)]
+        invented = [n for n in stated if not any(abs(n - k) <= 1 for k in known)]
+        checks.append({
+            "check": "no invented figures",
+            "passed": not invented,
+            "detail": "clean" if not invented else "not in the data: " + ", ".join(f"${n:,.0f}" for n in invented),
+        })
 
     return checks
 
@@ -243,6 +285,7 @@ def run_case(case: Case) -> dict[str, Any]:
     cost = 0.0
     seconds = 0.0
     turn: dict[str, Any] = {}
+    results_seen: list[str] = []
 
     for question in case.turns:
         messages.append({"role": "user", "content": question})
@@ -252,13 +295,14 @@ def run_case(case: Case) -> dict[str, Any]:
         turn = ask(history)
         cost += turn["costUsd"]
         seconds += turn["seconds"]
+        results_seen += [lookup.get("result") or "" for lookup in turn["lookups"]]
         messages.append({
             "role": "assistant",
             "content": turn["answer"],
             "lookups": [{"name": l["name"], "input": l["input"], "result": l.get("result")} for l in turn["lookups"] if l.get("ok")],
         })
 
-    checks = grade(turn["answer"], turn["lookups"], turn["stopReason"], case.expect())
+    checks = grade(turn["answer"], turn["lookups"], turn["stopReason"], case.expect(), results_seen)
     return {
         "id": case.id,
         "category": case.category,
@@ -291,6 +335,13 @@ def main() -> None:
         mark = "PASS" if result["passed"] else "FAIL"
         failed = [check["check"] for check in result["checks"] if not check["passed"]]
         print(f"{mark}  {case.id:28s} {result['seconds']:5.1f}s  ${result['costUsd']:.4f}  {', '.join(failed)}", file=sys.stderr)
+
+    # --only re-runs some cases: update those in the saved report, keep the rest.
+    previous = RESULTS_DIR / "latest.json"
+    if chosen and previous.exists():
+        rerun = {result["id"]: result for result in results}
+        kept = json.loads(previous.read_text()).get("results", [])
+        results = [rerun.pop(result["id"], result) for result in kept] + list(rerun.values())
 
     passed = sum(result["passed"] for result in results)
     summary = {

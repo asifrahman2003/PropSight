@@ -250,8 +250,8 @@ function EvalsReport({ evals }: { evals: AgentEvals }) {
       <p>
         A suite of {evals.cases} questions is asked of the live analyst and each answer is graded by code, not by another model.
         Expected values are read from the database at run time, so the suite stays valid after every weekly refresh. Checks
-        include: the right figure appears (within rounding), its source is named, at least one data lookup was made, a follow-up
-        keeps the source, and trick questions are declined without invented figures.
+        include: the right figure appears (within rounding), its source is named, at least one data lookup was made, every
+        date cited appears in the data, a follow-up keeps the source, and trick questions are declined without invented figures.
       </p>
       <dl className="mb-5 grid max-w-none grid-cols-2 border border-ps-ink bg-ps-surface sm:grid-cols-4">
         {[

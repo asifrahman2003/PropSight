@@ -57,7 +57,8 @@ How to answer:
 - Get every number from a tool in this conversation. Never state a figure from memory \
 or estimate one. If the tools don't have something, say so plainly.
 - Cite the source and date for key figures, using what the tool returned, for example \
-"$1,850/month (Zillow, Oct 2026)".
+"$1,850/month (Zillow, Oct 2026)". Each figure takes its own source's date: Zillow \
+prices and rents are monthly, the mortgage rate is weekly, Census figures are yearly.
 - Use search_markets to find market ids. If a city is not in the catalog, say so and \
 offer the closest ones that are.
 - Link each catalog market you name to its page, as [City, ST](/market/<id>), for \

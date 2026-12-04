@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from evals import CASES, Expectation, grade, numbers_in  # noqa: E402
+from evals import CASES, Expectation, grade, months_in, numbers_in  # noqa: E402
 
 
 def passed(checks: list[dict]) -> bool:
@@ -47,6 +47,30 @@ class GraderTestCase(unittest.TestCase):
         self.assertTrue(passed(grade("I can only help with U.S. housing markets.", [], "end_turn", expectation)))
         self.assertFalse(passed(grade("Here is a poem. Rent is $1,200.", [], "end_turn", expectation)))
         self.assertFalse(passed(grade("Sure.", [{"name": "search_markets", "ok": True}], "end_turn", expectation)))
+
+    def test_suggestions_must_use_looked_up_figures(self) -> None:
+        expectation = Expectation([], [], needs_lookup=False, no_figures=True)
+        lookups = [{"ok": True, "result": '{"name": "Atlanta, GA", "rent": 1919}'}]
+        grounded = grade("No Atlantis. Atlanta's rent is $1,919.", lookups, "end_turn", expectation)
+        invented = grade("No Atlantis. Its rent is about $2,400.", lookups, "end_turn", expectation)
+
+        self.assertTrue(passed(grounded))
+        self.assertFalse(passed(invented))
+
+    def test_months_are_read_in_every_form(self) -> None:
+        self.assertEqual(
+            months_in("Zillow, Oct 2026; rate week of Dec 3, 2026; ACS 2020-2024; series 2026-09."),
+            {(2026, 10), (2026, 12), (2026, 9)},
+        )
+
+    def test_a_date_the_data_never_mentions_fails(self) -> None:
+        lookups = [{"ok": True, "result": '{"prices": "Zillow Research ZHVI, 2026-10", "rate": "week of 2026-12-03"}'}]
+        expectation = Expectation([], [], needs_lookup=False)
+        right = grade("Prices are Zillow, Oct 2026; the rate is from Dec 3, 2026.", lookups, "end_turn", expectation)
+        wrong = grade("Prices are Zillow, Nov 2026.", lookups, "end_turn", expectation)
+
+        self.assertTrue(passed(right))
+        self.assertFalse(passed(wrong))
 
     def test_case_ids_are_unique(self) -> None:
         ids = [case.id for case in CASES]

@@ -294,8 +294,9 @@ def tool_find_deals(args: dict[str, Any]) -> dict[str, Any]:
         down_payment_percent=given(number_arg(args, "down_payment_percent", 3, 100), 20.0),
         mortgage_rate_percent=rate,
     )
+    markets = search_markets("")[0]
     result = find_deals(
-        search_markets("")[0],
+        markets,
         assumptions,
         max_price=number_arg(args, "max_price", 10_000, 100_000_000),
         min_cash_on_cash=number_arg(args, "min_cash_on_cash_percent", -100, 100),
@@ -309,6 +310,14 @@ def tool_find_deals(args: dict[str, Any]) -> dict[str, Any]:
                         "note": "Typical home bought at typical price, rented at typical rent (Zillow); "
                                 "city's own Census vacancy and property tax; 30-year fixed; "
                                 "cash needed is the down payment only."},
+        # Where (and when) the prices, rents and city costs come from, so the
+        # answer cites the data's own month, not the mortgage rate's week.
+        "dataSources": {
+            "prices": source_of(markets[0], "typicalHomeValue") if markets else None,
+            "rents": source_of(markets[0], "typicalRent") if markets else None,
+            "vacancy": source_of(markets[0], "vacancyRate") if markets else None,
+            "propertyTax": source_of(markets[0], "propertyTaxRate") if markets else None,
+        },
         "marketsConsidered": result["marketsConsidered"],
         "matches": result["matches"],
         "cashFlowPositive": result["cashFlowPositive"],

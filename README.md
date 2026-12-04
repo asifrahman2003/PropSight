@@ -208,14 +208,19 @@ from the database at run time, so the suite stays valid after each weekly refres
 | The right figure appears, within rounding | Wrong or invented numbers |
 | The source is named (Zillow, Census, Freddie Mac) | Uncited figures |
 | At least one successful data lookup | Answers from memory |
+| Every month cited appears in the lookup data | Wrong dates on right figures |
 | Follow-up: "Where did that number come from?" | Lost provenance across turns |
-| Trick questions decline without inventing figures | Hallucinated cities, off-topic requests |
+| Trick questions decline; any dollar figure must come from a lookup | Hallucinated cities, off-topic requests |
 
 Latest run: **20/20 passed** (facts 10/10, rankings 2/2, screens 2/2, forecast,
-comparison, calculation and follow-up 1/1 each, trick questions 2/2) for $0.019 in
-API cost. Results are saved to `backend/eval_results/latest.json`. A known gap the
-graders don't yet check: an answer once dated Zillow figures with the mortgage rate's
-month; date checks are the next addition.
+comparison, calculation and follow-up 1/1 each, trick questions 2/2) for about $0.02 in
+API cost. Results are saved to `backend/eval_results/latest.json` and shown on the
+site's Methodology page.
+
+The date check came from reading an early run: one answer dated October's Zillow
+prices with the mortgage rate's December week, because the Deal Finder tool didn't
+report its data month. The tool now returns each source's date, and the check keeps it
+from coming back.
 
 Set `ANTHROPIC_API_KEY` to enable it; see the environment variables above.
 
