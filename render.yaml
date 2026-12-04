@@ -1,0 +1,22 @@
+# Render Blueprint: the Flask API on the free plan. The React frontend is on
+# Vercel (vercel.json); data lives in Neon Postgres. See "Deploy" in README.md.
+services:
+  - type: web
+    name: propsight-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # One worker with threads: the free plan has 512 MB of RAM, and a single
+    # process avoids workers racing to create tables on first start.
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 4 --timeout 60
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+      - key: DATABASE_URL
+        sync: false # Neon connection string; enter it in the Render dashboard
+      - key: PROPSIGHT_ALLOWED_ORIGINS
+        sync: false # the Vercel frontend URL, e.g. https://propsight.vercel.app
+      - key: PROPSIGHT_TRUST_PROXY
+        value: "1"

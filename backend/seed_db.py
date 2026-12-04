@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 
-from database import DB_PATH, seed_database
+from database import describe_database, seed_database
 from market_seed import MARKET_SEED
 
 
@@ -22,7 +22,7 @@ def main() -> None:
 
     inserted = seed_database(MARKET_SEED, reset=args.reset)
     action = "Reset database and seeded" if args.reset else "Added"
-    print(f"{action} {inserted} of {len(MARKET_SEED)} seed markets in {DB_PATH}")
+    print(f"{action} {inserted} of {len(MARKET_SEED)} seed markets in {describe_database()}")
 
 
 if __name__ == "__main__":

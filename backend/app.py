@@ -18,11 +18,13 @@ from database import (
     fetch_saved_market_ids,
     fetch_saved_markets,
     fetch_user_by_session_token,
+    fetch_economic_indicators,
     fetch_user_credentials,
     get_data_source_status,
     save_market_for_user,
     search_markets,
 )
+from deal_finder import SORT_KEYS, DealAssumptions, find_deals
 from forecasting import build_forecast
 from market_seed import MARKET_SEED
 from rate_limit import SlidingWindowLimiter
@@ -117,6 +119,8 @@ def create_app() -> Flask:
                     "/forecast",
                     "/saved-markets",
                     "/data-sources",
+                    "/indicators",
+                    "/deals",
                 ],
             }
         )
@@ -128,6 +132,48 @@ def create_app() -> Flask:
     @app.get("/data-sources")
     def data_sources():
         return jsonify(get_data_source_status())
+
+    @app.get("/indicators")
+    def indicators():
+        return jsonify({"indicators": fetch_economic_indicators()})
+
+    @app.get("/deals")
+    def deals():
+        sort = request.args.get("sort", "cashOnCash")
+
+        if sort not in SORT_KEYS:
+            return jsonify({"error": f"sort must be one of {sorted(SORT_KEYS)}"}), 400
+
+        rate = parse_float_arg("mortgageRate", None, 0.0, 20.0)
+        rate_source = "request"
+
+        if rate is None:
+            latest = fetch_economic_indicators().get("mortgageRate30")
+            rate = latest["value"] if latest else DealAssumptions.mortgage_rate_percent
+            rate_source = (
+                f"{latest['source']}, week of {latest['observedAt']}"
+                if latest
+                else "default (no current rate loaded)"
+            )
+
+        assumptions = DealAssumptions(
+            down_payment_percent=parse_float_arg("downPaymentPercent", 20.0, 3.0, 100.0),
+            mortgage_rate_percent=rate,
+            insurance_percent=parse_float_arg("insurancePercent", 0.5, 0.0, 5.0),
+            maintenance_percent=parse_float_arg("maintenancePercent", 8.0, 0.0, 50.0),
+        )
+        state = request.args.get("state", "").strip()
+        result = find_deals(
+            search_markets("")[0],
+            assumptions,
+            max_price=parse_float_arg("maxPrice", None, 10_000.0, 100_000_000.0),
+            min_cash_on_cash=parse_float_arg("minCashOnCash", None, -100.0, 100.0),
+            state=state if len(state) == 2 else None,
+            sort=sort,
+            limit=parse_int_arg("limit", default=25, minimum=1, maximum=100),
+        )
+        result["assumptions"]["mortgageRateSource"] = rate_source
+        return jsonify(result)
 
     @app.post("/auth/register")
     def register():
@@ -350,6 +396,28 @@ def parse_int_arg(
     try:
         value = int(raw_value)
     except ValueError:
+        return default
+
+    return max(minimum, min(value, maximum))
+
+
+def parse_float_arg(
+    name: str,
+    default: float | None,
+    minimum: float,
+    maximum: float,
+) -> float | None:
+    raw_value = request.args.get(name, "").strip()
+
+    if not raw_value:
+        return default
+
+    try:
+        value = float(raw_value)
+    except ValueError:
+        return default
+
+    if value != value:  # NaN
         return default
 
     return max(minimum, min(value, maximum))

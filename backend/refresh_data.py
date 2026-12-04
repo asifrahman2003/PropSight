@@ -2,14 +2,17 @@
 
     npm run refresh:data               download, check, and apply
     npm run refresh:data -- --dry-run  download and check only; change nothing
-    npm run refresh:data -- --csv-dir DIR   use local zhvi.csv, zori.csv, and
-                                            population.csv instead of downloading
+    npm run refresh:data -- --csv-dir DIR   use files already downloaded to DIR
+                                            (any that are missing are downloaded)
 
 Sources:
-    Zillow ZHVI / ZORI          home values and rents (monthly)
+    Zillow ZHVI / ZORI          home values and rents (monthly, by city)
+    Zillow metro market speed   days to pending, price cuts, sale-to-list
+                                (monthly, by metro; each city gets its metro's)
     Census Population Estimates city population (yearly, no key needed)
     Census ACS 5-year           rental vacancy and rent burden
                                 (yearly; needs CENSUS_API_KEY, skipped without it)
+    FRED                        30-year mortgage rate (weekly, no key needed)
 
 Every source is fetched and checked before anything is written. If any check
 fails, the database is left exactly as it was and the command exits with
@@ -27,6 +30,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -38,6 +42,7 @@ from database import (
     finish_pipeline_run,
     initialize_database,
     promote_census_observations,
+    promote_metro_market_speed,
     promote_population_estimates,
     promote_zillow_observations,
     replace_source_observations,
@@ -48,7 +53,9 @@ from ingestion.census import (
     build_acs_place_observations,
     fetch_acs_places,
 )
+from ingestion.fred import FRED_CSV_URL, FRED_SERIES, parse_fred_csv
 from ingestion.models import SourceObservation
+from ingestion.names import metro_short_name
 from ingestion.population import (
     POPULATION_ESTIMATES_URL,
     parse_population_estimates,
@@ -57,6 +64,7 @@ from ingestion.zillow import parse_zillow_csv
 from quality import (
     ACS_REQUIRED_METRICS,
     QualityReport,
+    check_national_series,
     check_place_source,
     check_zillow_metric,
     region_key,
@@ -73,6 +81,24 @@ ZILLOW_EXPORTS = {
         "City_zori_uc_sfrcondomfr_sm_month.csv"
     ),
 }
+
+ZILLOW_METRO_EXPORTS = {
+    "days_to_pending": (
+        "https://files.zillowstatic.com/research/public_csvs/med_doz_pending/"
+        "Metro_med_doz_pending_uc_sfrcondo_sm_month.csv"
+    ),
+    "price_cut_share": (
+        "https://files.zillowstatic.com/research/public_csvs/perc_listings_price_cut/"
+        "Metro_perc_listings_price_cut_uc_sfrcondo_sm_month.csv"
+    ),
+    "sale_to_list": (
+        "https://files.zillowstatic.com/research/public_csvs/median_sale_to_list/"
+        "Metro_median_sale_to_list_uc_sfrcondo_sm_month.csv"
+    ),
+}
+
+# The weekly mortgage rate is reported as stale after this many days.
+MORTGAGE_RATE_STALE_DAYS = 21
 
 Downloader = Callable[[str, Path], None]
 AcsFetcher = Callable[[str], list[dict[str, Any]]]
@@ -94,7 +120,7 @@ def source_file(
     temp_dir: Path,
     download: Downloader,
 ) -> Path:
-    if csv_dir is not None:
+    if csv_dir is not None and (csv_dir / name).exists():
         return csv_dir / name
 
     path = temp_dir / name
@@ -140,6 +166,82 @@ def collect_zillow(
                 catalog,
                 previous_count=count_source_observations("zillow", metric),
                 today=today,
+            )
+        )
+
+    return staged, reports
+
+
+def collect_metro_market_speed(
+    markets: list[dict[str, Any]],
+    csv_dir: Path | None,
+    temp_dir: Path,
+    download: Downloader,
+    today: date,
+) -> tuple[StagedRows, list[QualityReport]]:
+    metro_names = {
+        metro_short_name(market["metro"], market["state"]) for market in markets
+    }
+    metro_keys = {region_key(*name.rsplit(", ", 1)) for name in metro_names}
+    staged: StagedRows = {}
+    reports = []
+
+    for metric, url in ZILLOW_METRO_EXPORTS.items():
+        path = source_file(f"metro_{metric}.csv", url, csv_dir, temp_dir, download)
+        observations, _ = parse_zillow_csv(
+            path,
+            metric=metric,
+            region_type="msa",
+            region_names={name.lower() for name in metro_names},
+        )
+        observations = [
+            replace(
+                observation,
+                source="zillow_metro",
+                # Zillow lists multi-state metros under one of their states
+                # (the DC metro under VA); use the state in the metro's name,
+                # which is how cities are matched to metros.
+                state=observation.region_name.rsplit(", ", 1)[-1],
+            )
+            for observation in observations
+        ]
+        staged[("zillow_metro", metric)] = observations
+        reports.append(
+            check_zillow_metric(
+                observations,
+                metric,
+                metro_keys,
+                previous_count=count_source_observations("zillow_metro", metric),
+                today=today,
+                # Seasonal series: large month-to-month moves are normal.
+                max_monthly_change=None,
+            )
+        )
+
+    return staged, reports
+
+
+def collect_fred(
+    csv_dir: Path | None,
+    temp_dir: Path,
+    download: Downloader,
+    today: date,
+) -> tuple[StagedRows, list[QualityReport]]:
+    staged: StagedRows = {}
+    reports = []
+
+    for metric, series_id in FRED_SERIES.items():
+        url = FRED_CSV_URL.format(series_id=series_id)
+        path = source_file(f"fred_{series_id}.csv", url, csv_dir, temp_dir, download)
+        observations = parse_fred_csv(path, metric, series_id)
+        staged[("fred", metric)] = observations
+        reports.append(
+            check_national_series(
+                metric,
+                observations,
+                value_range=(1.0, 20.0),
+                today=today,
+                stale_after_days=MORTGAGE_RATE_STALE_DAYS,
             )
         )
 
@@ -225,11 +327,21 @@ def run_refresh(
             staged.update(zillow_rows)
             reports.extend(("zillow", report) for report in zillow_reports)
 
+            metro_rows, metro_reports = collect_metro_market_speed(
+                markets, csv_dir, temp_dir, download, today
+            )
+            staged.update(metro_rows)
+            reports.extend(("zillow_metro", report) for report in metro_reports)
+
             population_rows, population_report = collect_population(
                 catalog, csv_dir, temp_dir, download
             )
             staged.update(population_rows)
             reports.append(("census_pep", population_report))
+
+            fred_rows, fred_reports = collect_fred(csv_dir, temp_dir, download, today)
+            staged.update(fred_rows)
+            reports.extend(("fred", report) for report in fred_reports)
 
         if census_api_key:
             try:
@@ -261,7 +373,7 @@ def run_refresh(
             summary["status"] = "checked"
         else:
             replace_source_observations(staged)
-            promotions = [promote_zillow_observations()]
+            promotions = [promote_zillow_observations(), promote_metro_market_speed()]
 
             if census_api_key:
                 promotions.append(promote_census_observations())

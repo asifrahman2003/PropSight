@@ -11,6 +11,12 @@ TEST_DB_DIR = tempfile.TemporaryDirectory()
 os.environ["PROPSIGHT_DB_PATH"] = str(Path(TEST_DB_DIR.name) / "propsight-test.db")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# Point the database at a throwaway location before importing app.py, whose
+# module-level create_app() initializes and seeds the database.
+from tests.support import use_fresh_database  # noqa: E402
+
+RESET_DATABASE = use_fresh_database()
+
 from app import create_app  # noqa: E402
 from database import (  # noqa: E402
     fetch_market,
@@ -38,6 +44,7 @@ class PropSightApiTestCase(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls) -> None:
+        RESET_DATABASE()
         TEST_DB_DIR.cleanup()
 
     def register_user(self, email: str) -> dict[str, object]:
@@ -348,6 +355,28 @@ class PropSightApiTestCase(unittest.TestCase):
         labels = [item["label"] for item in response.get_json()["insights"]]
         self.assertNotIn("Lower vacancy pressure", labels)
         self.assertNotIn("High renter cost burden", labels)
+
+    def test_deals_endpoint_ranks_markets(self) -> None:
+        response = self.client.get("/deals?mortgageRate=6.5&downPaymentPercent=25&limit=3")
+        payload = response.get_json()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(payload["assumptions"]["mortgage_rate_percent"], 6.5)
+        self.assertEqual(payload["assumptions"]["mortgageRateSource"], "request")
+        self.assertLessEqual(len(payload["deals"]), 3)
+        returns = [d["results"]["cashOnCashReturn"] for d in payload["deals"]]
+        self.assertEqual(returns, sorted(returns, reverse=True))
+
+    def test_deals_endpoint_filters_and_validates(self) -> None:
+        capped = self.client.get("/deals?maxPrice=350000").get_json()
+        self.assertTrue(
+            all(d["inputs"]["purchasePrice"] <= 350_000 for d in capped["deals"])
+        )
+        # Out-of-range values are clamped rather than rejected.
+        clamped = self.client.get("/deals?mortgageRate=99&downPaymentPercent=abc").get_json()
+        self.assertEqual(clamped["assumptions"]["mortgage_rate_percent"], 20.0)
+        self.assertEqual(clamped["assumptions"]["down_payment_percent"], 20.0)
+        self.assertEqual(self.client.get("/deals?sort=vibes").status_code, 400)
 
     def test_login_locks_email_after_repeated_failures(self) -> None:
         self.register_user("lockout@example.com")

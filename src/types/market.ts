@@ -32,15 +32,37 @@ export type MarketData = {
   geo: MarketGeo
   metrics: MarketMetrics
   trend: TrendPoint[]
+  /** Metro-level Zillow market-speed metrics; each city shows its metro's. */
+  marketSpeed?: MarketSpeed
+  /** Effective annual property tax, percent of home value (Census ACS). */
+  propertyTaxRate?: number
   dataCoverage?: {
     vacancyRate: boolean
     rentBurden: boolean
+    marketSpeed?: boolean
+    propertyTax?: boolean
   }
   provenance?: Partial<Record<ProvenanceMetric, MetricProvenance>>
   search?: MarketSearchMatch
 }
 
-export type ProvenanceMetric = keyof MarketMetrics | 'population'
+export type MarketSpeed = {
+  /** Zillow metro name, e.g. "Phoenix, AZ". */
+  metro: string
+  daysToPending: number
+  /** Percent of listings with a price cut this month. */
+  priceCutShare: number
+  /** Median sale price as a percent of list price. */
+  saleToListRatio: number
+}
+
+export type ProvenanceMetric =
+  | keyof MarketMetrics
+  | 'population'
+  | 'daysToPending'
+  | 'priceCutShare'
+  | 'saleToListRatio'
+  | 'propertyTaxRate'
 
 export type MetricProvenance = {
   source: string

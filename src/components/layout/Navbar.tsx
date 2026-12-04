@@ -8,6 +8,7 @@ import {
   Search,
   Scale,
   Sparkles,
+  Target,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../context/auth'
@@ -27,6 +28,11 @@ const links = [
     to: '/map',
     label: 'Map',
     icon: Map,
+  },
+  {
+    to: '/deals',
+    label: 'Deals',
+    icon: Target,
   },
   {
     to: '/calculator',

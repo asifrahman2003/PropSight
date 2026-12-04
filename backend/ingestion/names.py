@@ -73,3 +73,17 @@ def place_match_key(name: str, state: str) -> tuple[str, str]:
     state_key = state.strip().lower()
 
     return (ALIASES.get((key, state_key), key), state_key)
+
+
+def metro_short_name(metro: str, state: str) -> str:
+    """Zillow's short metro name for an official metro (CBSA) title.
+
+    "New York-Newark-Jersey City, NY-NJ-PA" -> "New York, NY"
+    "Nashville-Davidson--Murfreesboro--Franklin, TN" -> "Nashville, TN"
+    A title without states (older seed data, "Phoenix-Mesa-Chandler") uses
+    the market's own state.
+    """
+    title, _, states = metro.partition(",")
+    principal_city = re.split(r"--|-|/", title.strip(), maxsplit=1)[0].strip()
+    principal_state = states.strip().split("-")[0].strip() if states.strip() else state
+    return f"{principal_city}, {principal_state.strip()}"

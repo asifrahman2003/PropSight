@@ -14,18 +14,35 @@ type LeafletMarketMapProps = {
   metricLayer: MapMetricLayer
 }
 
-const createMarkerIcon = (market: MarketData, metricLayer: MapMetricLayer) => {
+// Longest time the staggered marker entrance may take, however many markers.
+const MAX_STAGGER_TOTAL_MS = 800
+
+// With hundreds of markets, full-size labeled markers hide their neighbors.
+const COMPACT_MARKER_THRESHOLD = 60
+
+// Alaska and Hawaii markets would zoom the initial view out to half the globe;
+// frame the lower 48 states and leave them a pan away.
+const OUTSIDE_INITIAL_VIEW = new Set(['AK', 'HI'])
+
+const createMarkerIcon = (
+  market: MarketData,
+  metricLayer: MapMetricLayer,
+  compact: boolean,
+) => {
   const layer = mapMetricLayers[metricLayer]
   const value = layer.getValue(market)
   const available = layer.isAvailable(market)
   const tone = available ? layer.getTone(value) : 'neutral'
+  const size = compact ? 26 : 44
 
   return L.divIcon({
-    className: `propsight-leaflet-marker propsight-leaflet-marker--${tone}`,
+    className: `propsight-leaflet-marker propsight-leaflet-marker--${tone}${
+      compact ? ' propsight-leaflet-marker--compact' : ''
+    }`,
     html: `<span>${available ? layer.formatValue(value) : 'N/A'}</span>`,
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    popupAnchor: [0, -18],
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
   })
 }
 
@@ -80,6 +97,8 @@ export const LeafletMarketMap = ({
     layerRef.current.clearLayers()
 
     const bounds = L.latLngBounds([])
+    const compact = markets.length > COMPACT_MARKER_THRESHOLD
+    const framedMarkets = markets.some((market) => !OUTSIDE_INITIAL_VIEW.has(market.state))
 
     markets.forEach((market) => {
       const layer = mapMetricLayers[metricLayer]
@@ -90,9 +109,11 @@ export const LeafletMarketMap = ({
         market.geo.center.longitude,
       )
 
-      bounds.extend(position)
+      if (!framedMarkets || !OUTSIDE_INITIAL_VIEW.has(market.state)) {
+        bounds.extend(position)
+      }
 
-      L.marker(position, { icon: createMarkerIcon(market, metricLayer) })
+      L.marker(position, { icon: createMarkerIcon(market, metricLayer, compact) })
         .bindPopup(
           `<strong>${market.city}, ${market.state}</strong><br />${layer.label}: ${
             available ? layer.formatValue(value) : 'Not available'
@@ -123,7 +144,11 @@ export const LeafletMarketMap = ({
       opacity: [0, 1],
       scale: [0.72, 1],
       duration: motion.durations.marker,
-      delay: stagger(motion.stagger.relaxed),
+      // Spread the entrance over at most MAX_STAGGER_TOTAL_MS: a fixed
+      // per-marker delay would take 30+ seconds with hundreds of markers.
+      delay: stagger(
+        Math.min(motion.stagger.relaxed, MAX_STAGGER_TOTAL_MS / markerElements.length),
+      ),
       ease: motion.easings.standard,
     })
 
@@ -134,7 +159,8 @@ export const LeafletMarketMap = ({
 
   return (
     <div className="relative min-h-[360px] overflow-hidden border border-white/10 bg-black sm:min-h-[460px] lg:min-h-[520px]">
-      <div ref={mapElementRef} className="h-[360px] w-full sm:h-[460px] lg:h-[520px]" />
+      {/* On wide screens, fill the grid row so the map matches the sidebar's height. */}
+      <div ref={mapElementRef} className="h-[360px] w-full sm:h-[460px] lg:h-full lg:min-h-[520px]" />
     </div>
   )
 }

@@ -19,6 +19,10 @@ from ingestion.names import place_match_key
 VALUE_RANGES = {
     "zhvi": (10_000.0, 20_000_000.0),
     "zori": (200.0, 25_000.0),
+    # Zillow metro market-speed metrics (raw values, before display scaling).
+    "days_to_pending": (1.0, 365.0),
+    "price_cut_share": (0.0, 1.0),
+    "sale_to_list": (0.7, 1.3),
 }
 
 # Zillow's series are smoothed, so a city moving this much in one month points
@@ -69,7 +73,13 @@ def check_zillow_metric(
     catalog: set[tuple[str, str]],
     previous_count: int,
     today: date,
+    max_monthly_change: float | None = MAX_MONTHLY_CHANGE,
 ) -> QualityReport:
+    """Check a monthly Zillow series.
+
+    ``max_monthly_change=None`` skips the one-month jump check, for seasonal
+    series such as days to pending that legitimately swing month to month.
+    """
     series: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
 
     for observation in observations:
@@ -124,13 +134,13 @@ def check_zillow_metric(
                 f"outside the plausible range {low:,.0f}-{high:,.0f}."
             )
 
-        if len(months) >= 2:
+        if max_monthly_change is not None and len(months) >= 2:
             previous_value = series[key][months[-2]]
 
             if previous_value > 0:
                 change = latest_value / previous_value - 1
 
-                if abs(change) > MAX_MONTHLY_CHANGE:
+                if abs(change) > max_monthly_change:
                     report.errors.append(
                         f"{label} {metric.upper()} moved {change:+.1%} in one "
                         f"month ({months[-2]} to {latest})."
@@ -164,6 +174,9 @@ PLACE_VALUE_RANGES = {
     "rentedNotOccupiedUnits": (0.0, 1_000_000.0),
     # Census tops this measure out at 50 (meaning 50% or more).
     "medianRentBurden": (5.0, 50.0),
+    # Census tops taxes out at 10,001 ($10,000+) and values at 2,000,001.
+    "medianRealEstateTaxes": (50.0, 10_001.0),
+    "medianOwnerHomeValue": (20_000.0, 2_000_001.0),
 }
 
 ACS_REQUIRED_METRICS = [
@@ -172,6 +185,8 @@ ACS_REQUIRED_METRICS = [
     "forRentUnits",
     "rentedNotOccupiedUnits",
     "medianRentBurden",
+    "medianRealEstateTaxes",
+    "medianOwnerHomeValue",
 ]
 
 MAX_RENTAL_VACANCY = 30.0
@@ -258,5 +273,37 @@ def check_place_source(
                     f"{key[0].title()}, {key[1].upper()} rental vacancy would be "
                     f"{rate:.1f}%, above the plausible {MAX_RENTAL_VACANCY:.0f}%."
                 )
+
+    return report
+
+
+def check_national_series(
+    label: str,
+    observations: list[SourceObservation],
+    value_range: tuple[float, float],
+    today: date,
+    stale_after_days: int,
+) -> QualityReport:
+    """Check a single national time series such as the weekly mortgage rate."""
+    report = QualityReport(metric=label, observations=len(observations), regions=1)
+
+    if not observations:
+        report.errors.append(f"The {label} series is empty.")
+        return report
+
+    latest = max(observations, key=lambda observation: observation.date)
+    report.latest_month = latest.date[:7]
+    low, high = value_range
+
+    if not low <= latest.value <= high:
+        report.errors.append(
+            f"Latest {label} is {latest.value} on {latest.date}, outside the "
+            f"plausible range {low}-{high}."
+        )
+
+    age_days = (today - date.fromisoformat(latest.date[:10])).days
+
+    if age_days > stale_after_days:
+        report.warnings.append(f"Latest {label} is from {latest.date}, {age_days} days old.")
 
     return report

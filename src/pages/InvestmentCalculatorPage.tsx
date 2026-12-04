@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatedMetricValue } from '../components/shared/AnimatedMetricValue'
 import { SectionHeading } from '../components/shared/SectionHeading'
+import { indicatorsApi, type EconomicIndicator } from '../services/indicatorsApi'
+import { CALCULATOR_PARAMS } from '../utils/calculatorLink'
 import { currency, percent } from '../utils/formatters'
 import {
   calculateInvestment,
@@ -95,16 +98,66 @@ const resultCards = [
   },
 ]
 
-export const InvestmentCalculatorPage = () => {
-  const [inputs, setInputs] = useState<InvestmentInputs>(initialInputs)
-  const outputs = useMemo(() => calculateInvestment(inputs), [inputs])
+// Start from values in the link (from the Deal Finder or a market page).
+const inputsFromParams = (params: URLSearchParams): InvestmentInputs => {
+  const inputs = { ...initialInputs }
 
-  const downPaymentAmount = (inputs.purchasePrice * inputs.downPaymentPercent) / 100
-  const loanAmount = inputs.purchasePrice - downPaymentAmount
+  for (const [key, param] of Object.entries(CALCULATOR_PARAMS)) {
+    const value = Number(params.get(param))
+
+    if (params.has(param) && Number.isFinite(value) && value >= 0) {
+      inputs[key as keyof InvestmentInputs] = value
+    }
+  }
+
+  return inputs
+}
+
+export const InvestmentCalculatorPage = () => {
+  const [searchParams] = useSearchParams()
+  const prefilledFrom = searchParams.get('from')
+  const [inputs, setInputs] = useState<InvestmentInputs>(() =>
+    inputsFromParams(searchParams),
+  )
+  const [marketRate, setMarketRate] = useState<EconomicIndicator | null>(null)
+  // A rate in the link counts as the user's own; don't replace it.
+  const [rateEdited, setRateEdited] = useState(() =>
+    searchParams.has(CALCULATOR_PARAMS.mortgageRatePercent),
+  )
+
+  useEffect(() => {
+    let cancelled = false
+
+    indicatorsApi
+      .getIndicators()
+      .then(({ indicators }) => {
+        if (!cancelled && indicators.mortgageRate30) {
+          setMarketRate(indicators.mortgageRate30)
+        }
+      })
+      // Without live data the static default rate stays in place.
+      .catch(() => undefined)
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Start from today's average rate until the user types their own.
+  const effectiveInputs =
+    marketRate && !rateEdited
+      ? { ...inputs, mortgageRatePercent: marketRate.value }
+      : inputs
+  const outputs = calculateInvestment(effectiveInputs)
+
+  const downPaymentAmount =
+    (effectiveInputs.purchasePrice * effectiveInputs.downPaymentPercent) / 100
+  const loanAmount = effectiveInputs.purchasePrice - downPaymentAmount
   const isPositive = outputs.monthlyCashFlow >= 0
 
   const updateField = (key: keyof InvestmentInputs, value: string) => {
     const n = Number(value)
+    if (key === 'mortgageRatePercent') setRateEdited(true)
     setInputs((s) => ({ ...s, [key]: Number.isFinite(n) ? n : 0 }))
   }
 
@@ -122,7 +175,7 @@ export const InvestmentCalculatorPage = () => {
           {/* Derived summary row */}
           <div className="grid grid-cols-2 border-b border-white/10 bg-zinc-950 text-xs sm:grid-cols-3">
             {[
-              ['Purchase Price', currency(inputs.purchasePrice)],
+              ['Purchase Price', currency(effectiveInputs.purchasePrice)],
               ['Down Payment', currency(downPaymentAmount)],
               ['Loan Amount', currency(loanAmount)],
             ].map(([label, val]) => (
@@ -154,7 +207,7 @@ export const InvestmentCalculatorPage = () => {
                       ) : null}
                       <input
                         type="number"
-                        value={inputs[key]}
+                        value={effectiveInputs[key]}
                         onChange={(e) => updateField(key, e.target.value)}
                         className="w-full bg-transparent font-mono text-sm text-white outline-none placeholder:text-zinc-700 focus:outline-none"
                       />
@@ -168,6 +221,47 @@ export const InvestmentCalculatorPage = () => {
               </div>
             </div>
           ))}
+
+          {prefilledFrom ? (
+            <p className="border-t border-white/10 px-4 py-3 text-xs leading-relaxed text-zinc-500">
+              Prefilled with typical values for{' '}
+              <span className="font-medium text-zinc-300">{prefilledFrom}</span>.
+              Adjust anything to match a specific property.{' '}
+              <Link
+                to="/calculator"
+                // Same page, so state must be reset here, not by remounting.
+                onClick={() => {
+                  setInputs(initialInputs)
+                  setRateEdited(false)
+                }}
+                className="font-medium text-zinc-300 underline underline-offset-2 hover:text-white"
+              >
+                Start over
+              </Link>
+            </p>
+          ) : null}
+
+          {marketRate ? (
+            <p className="border-t border-white/10 px-4 py-3 text-xs leading-relaxed text-zinc-500">
+              {rateEdited ? 'Latest' : 'Mortgage rate uses the latest'} 30-year fixed
+              average: {percent(marketRate.value, 2)} ({marketRate.source}, week of{' '}
+              {new Date(`${marketRate.observedAt}T00:00:00`).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })}
+              ).{' '}
+              {rateEdited ? (
+                <button
+                  type="button"
+                  onClick={() => setRateEdited(false)}
+                  className="font-medium text-zinc-300 underline underline-offset-2 hover:text-white"
+                >
+                  Use this rate
+                </button>
+              ) : null}
+            </p>
+          ) : null}
         </div>
 
         {/* ── Results ── */}

@@ -24,6 +24,9 @@ ACS_PROFILE_VARIABLES = {
     "rentedNotOccupiedUnits": "B25004_003E",
     # Median gross rent as a percentage of household income (renters).
     "medianRentBurden": "B25071_001E",
+    # Owner-occupied homes; their ratio is the effective property tax rate.
+    "medianRealEstateTaxes": "B25103_001E",
+    "medianOwnerHomeValue": "B25077_001E",
 }
 
 

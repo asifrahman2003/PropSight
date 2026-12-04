@@ -25,6 +25,10 @@ PropSight is a React-based PropTech analytics platform for exploring U.S. housin
   - rent vs home value trend chart
   - rent burden and rental vacancy (Census ACS snapshot)
   - rule-based insight badges
+- Deal Finder: ranks all 342 cities by cash-on-cash return, cash flow, or cap
+  rate for a typical home at today's mortgage rate, using each city's real
+  rental vacancy and property tax rate; filters by price, state, and minimum
+  return, and opens any result in the calculator
 - Compare markets page (2 to 4 markets side-by-side)
 - Leaflet map with pan/zoom, market markers, coordinates, and GeoJSON-style features
 - Investment calculator page:
@@ -115,6 +119,10 @@ they apply per process and reset when the server restarts.
 
 - `GET /health`
 - `GET /data-sources`
+- `GET /indicators` (latest 30-year mortgage rate)
+- `GET /deals` (Deal Finder; optional `maxPrice`, `downPaymentPercent`,
+  `mortgageRate`, `minCashOnCash`, `state`, `sort` = `cashOnCash` | `cashFlow` |
+  `capRate`, `limit`, `insurancePercent`, `maintenancePercent`)
 - `POST /auth/register`
 - `POST /auth/login`
 - `GET /auth/me`
@@ -201,9 +209,11 @@ npm run refresh:data -- --dry-run # download and check only; change nothing
 
 | Source | Provides | Updated | Key |
 | --- | --- | --- | --- |
-| Zillow Research ZHVI / ZORI | Home values, rents, growth, 12-month trends | Monthly | None |
+| Zillow Research ZHVI / ZORI | Home values, rents, growth, 12-month trends (by city) | Monthly | None |
+| Zillow Research metro data | Days to pending, share of listings with price cuts, sale-to-list ratio (each city shows its metro's) | Monthly | None |
 | U.S. Census Population Estimates | City population (July 1) | Yearly | None |
-| U.S. Census ACS 5-year | Rental vacancy rate, rent burden | Yearly | `CENSUS_API_KEY` |
+| U.S. Census ACS 5-year | Rental vacancy rate, rent burden, effective property tax rate | Yearly | `CENSUS_API_KEY` |
+| Freddie Mac PMMS via FRED | 30-year fixed mortgage rate (calculator default, `GET /indicators`) | Weekly | None |
 
 Get a free Census key at <https://api.census.gov/data/key_signup.html> and
 export it as `CENSUS_API_KEY`. Without it the ACS step is skipped (the run
@@ -238,6 +248,55 @@ geocoded catalog market. Census ACS supplies rental vacancy and rent
 burden; Census Population Estimates supply population. HUD FMR contributes a two-bedroom rent
 benchmark matched through a market's sample ZIP codes. Promotion preserves
 metrics that are not represented by the incoming source.
+
+## Deploy
+
+PropSight runs for free on three services: the React frontend on
+[Vercel](https://vercel.com) (`vercel.json`), the Flask API on
+[Render](https://render.com) (`render.yaml`), and data in
+[Neon](https://neon.com) Postgres. Locally it still uses SQLite unless
+`DATABASE_URL` is set.
+
+1. **Create the database.** In Neon, create a project in the AWS US West 2
+   (Oregon) region, close to Render's default region. Copy its connection
+   string (`postgresql://...?sslmode=require`).
+2. **Load the data** from your machine (takes under a minute):
+
+   ```bash
+   export DATABASE_URL='postgresql://...'   # the Neon connection string
+   npm run seed:api
+   npm run catalog:expand                   # needs CENSUS_API_KEY
+   ```
+
+3. **Deploy the API.** In Render choose **New > Blueprint**, connect this
+   GitHub repository, and enter:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | the Neon connection string |
+   | `PROPSIGHT_ALLOWED_ORIGINS` | the Vercel URL, e.g. `https://propsight.vercel.app` |
+
+4. **Point the frontend at it.** In the Vercel project, add the environment
+   variable `VITE_API_BASE_URL` = the Render API URL (e.g.
+   `https://propsight-api.onrender.com`) and redeploy. Until this is set, the
+   Vercel site shows the built-in offline demo data.
+5. **Check it:** open `<API URL>/health`, then the Vercel site, including a
+   deep link such as `/market/miami-fl` (served by the `vercel.json` rewrite).
+6. **Turn on the weekly refresh.** In GitHub, open **Settings > Secrets and
+   variables > Actions** and add the repository secrets `DATABASE_URL` (the
+   Neon string) and `CENSUS_API_KEY`. The `Refresh market data` workflow then
+   runs every Friday (or on demand from the Actions tab), and each run's
+   sources, row counts, and any warnings appear in its job summary. Until the
+   secret exists the workflow skips with a notice. A failed quality check
+   leaves the live data unchanged and fails the run, which GitHub emails you
+   about. GitHub pauses scheduled workflows after 60 days without repository
+   activity; re-enable it from the Actions tab if that happens.
+
+Free-plan behavior: the API sleeps after 15 minutes without traffic, and the
+first request afterwards takes about a minute. Never commit `DATABASE_URL`.
+
+Backend tests run on SQLite by default; set `DATABASE_URL` to run them on
+Postgres (CI does both). Each test gets its own throwaway schema.
 
 ## Build
 

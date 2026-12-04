@@ -21,8 +21,8 @@ const baseSourceCards = [
     title: 'Zillow Research',
     status: 'Ingestion ready',
     icon: FileDown,
-    body: 'The backend can parse Zillow-style wide CSV exports into a source_observations staging table for home value and rent trend work.',
-    details: ['ZHVI-style home value history', 'ZORI-style rent history', 'Monthly market observations'],
+    body: 'City home values and rents (ZHVI, ZORI) plus metro market speed: days to pending, price cuts, and sale-to-list. Each city shows its metro\'s market speed.',
+    details: ['City home values & rents', 'Metro days to pending', 'Metro price cuts & sale-to-list'],
   },
   {
     title: 'Census ACS',
@@ -30,6 +30,13 @@ const baseSourceCards = [
     icon: Landmark,
     body: 'One bulk ACS request supplies rental vacancy and rent burden for every catalog city. City population comes from the Census Population Estimates program.',
     details: ['Rental vacancy', 'Rent burden (B25071)', 'Population estimates'],
+  },
+  {
+    title: 'FRED Mortgage Rates',
+    status: 'Weekly',
+    icon: LineChart,
+    body: 'The Freddie Mac 30-year fixed mortgage average, read from the St. Louis Fed (FRED). The investment calculator starts from this rate.',
+    details: ['MORTGAGE30US', 'Weekly survey', 'No API key needed'],
   },
   {
     title: 'HUD FMR',
@@ -42,7 +49,7 @@ const baseSourceCards = [
 
 const pipelineSteps = [
   'Download or fetch source data from public housing/economic datasets.',
-  'Load raw observations into SQLite staging tables without overwriting curated market records.',
+  'Load raw observations into staging tables (Postgres in production, SQLite locally) without touching live market records.',
   'Normalize regions, dates, source labels, and metric names.',
   'Run quality checks (coverage, truncation, value ranges, monthly jumps); a failed check leaves live data unchanged.',
   'Transform source observations into dashboard-ready market trends.',
@@ -62,8 +69,11 @@ const formatDate = (value: string) =>
     year: 'numeric',
   })
 
+// The market data's month (Zillow city values), not the weekly mortgage rate,
+// which is always more recent.
 const latestDataMonth = (run: PipelineRun) =>
   (run.summary.sources ?? [])
+    .filter((source) => source.source === 'zillow')
     .map((source) => source.latestMonth)
     .filter((month): month is string => Boolean(month))
     .sort()
@@ -122,9 +132,11 @@ export const DataSourcesPage = () => {
       ? 'zillow'
       : card.title.startsWith('Census')
         ? 'census'
-        : card.title.startsWith('HUD')
-          ? 'hud'
-          : null
+        : card.title.startsWith('FRED')
+          ? 'fred'
+          : card.title.startsWith('HUD')
+            ? 'hud'
+            : null
     const summaries = status?.sources.filter((source) =>
       sourceName ? source.source.startsWith(sourceName) : false,
     )
@@ -146,7 +158,7 @@ export const DataSourcesPage = () => {
     <div className="space-y-8">
       <SectionHeading
         eyebrow="Data Sources"
-        title="How PropSight moves from demo data to real market intelligence"
+        title="Where PropSight's data comes from"
         description="Public housing datasets are downloaded, quality-checked, and staged before they reach the dashboard."
       />
 
@@ -248,7 +260,7 @@ export const DataSourcesPage = () => {
             seed markets with real observations does not require rewriting the UI.
           </p>
           <div className="mt-5 grid gap-2 font-mono text-xs text-zinc-400">
-            {['/markets?q=&limit=', '/market/:id', '/compare', '/insights', '/forecast', '/saved-markets'].map(
+            {['/markets?q=&limit=', '/market/:id', '/compare', '/insights', '/forecast', '/indicators', '/data-sources', '/saved-markets'].map(
               (endpoint) => (
                 <span key={endpoint} className="border border-white/10 px-3 py-2">
                   {endpoint}

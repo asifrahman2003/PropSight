@@ -14,6 +14,7 @@ import { SectionHeading } from '../components/shared/SectionHeading'
 import { useWatchlist } from '../context/watchlist'
 import { marketsApi } from '../services/marketsApi'
 import type { Insight, MarketData, MarketForecast, TrendPoint } from '../types/market'
+import { calculatorLink } from '../utils/calculatorLink'
 import { compactNumber, currency, percent } from '../utils/formatters'
 
 // Vacancy and rent burden are only known as a single current value today, and
@@ -221,6 +222,34 @@ export const MarketDetailsPage = () => {
         />
       </section>
 
+      {market.marketSpeed && market.dataCoverage?.marketSpeed ? (
+        <section className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
+            Market speed · {market.marketSpeed.metro} metro
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <MetricCard
+              label="Days to Pending"
+              value={`${Math.round(market.marketSpeed.daysToPending)} days`}
+              trend="Median time from listing to accepted offer"
+              provenance={market.provenance?.daysToPending}
+            />
+            <MetricCard
+              label="Listings With Price Cuts"
+              value={percent(market.marketSpeed.priceCutShare)}
+              trend="Higher means sellers are giving ground"
+              provenance={market.provenance?.priceCutShare}
+            />
+            <MetricCard
+              label="Sale-to-List Ratio"
+              value={percent(market.marketSpeed.saleToListRatio)}
+              trend="Above 100% means homes sell over asking"
+              provenance={market.provenance?.saleToListRatio}
+            />
+          </div>
+        </section>
+      ) : null}
+
       <section className="grid gap-4 xl:grid-cols-2">
         <MarketTrendChart data={market.trend} />
         {hasPressureHistory ? (
@@ -320,10 +349,24 @@ export const MarketDetailsPage = () => {
             Compare markets
           </Link>
           <Link
-            to="/calculator"
+            to={calculatorLink(
+              {
+                purchasePrice: market.metrics.typicalHomeValue,
+                expectedRentMonthly: market.metrics.typicalRent,
+                // Leave the rate out so the calculator uses today's average.
+                ...(market.dataCoverage?.propertyTax && market.propertyTaxRate
+                  ? {
+                      propertyTaxAnnual:
+                        (market.metrics.typicalHomeValue * market.propertyTaxRate) / 100,
+                    }
+                  : {}),
+                ...(hasVacancy ? { vacancyPercent: market.metrics.vacancyRate } : {}),
+              },
+              `${market.city}, ${market.state}`,
+            )}
             className="inline-flex min-h-11 items-center justify-center rounded-[6px] border border-white/20 bg-white/5 px-4 py-2 font-semibold text-zinc-100"
           >
-            Open calculator
+            Model in calculator
           </Link>
         </div>
       </section>

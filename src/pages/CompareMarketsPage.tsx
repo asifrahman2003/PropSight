@@ -233,7 +233,8 @@ export const CompareMarketsPage = () => {
                   <th className="px-3 py-3">Home Growth</th>
                   <th className="px-3 py-3">Rent Growth</th>
                   <th className="px-3 py-3">Rent/Price</th>
-                  <th className="px-3 py-3">Vacancy</th>
+                  <th className="px-3 py-3">Rental Vacancy</th>
+                  <th className="px-3 py-3">Rent Burden</th>
                 </tr>
               </thead>
               <tbody ref={tableBodyRef}>
@@ -279,6 +280,11 @@ export const CompareMarketsPage = () => {
                       {market.dataCoverage?.vacancyRate === false
                         ? 'Not available'
                         : percent(market.metrics.vacancyRate)}
+                    </td>
+                    <td className="px-3 py-3">
+                      {market.dataCoverage?.rentBurden === false
+                        ? 'Not available'
+                        : percent(market.metrics.rentBurden)}
                     </td>
                   </tr>
                 ))}

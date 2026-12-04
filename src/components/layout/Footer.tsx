@@ -3,6 +3,7 @@ import { NavLink, Link } from 'react-router-dom'
 const navLinks = [
   { to: '/explore', label: 'Explore Markets' },
   { to: '/compare', label: 'Compare' },
+  { to: '/deals', label: 'Deal Finder' },
   { to: '/calculator', label: 'Calculator' },
   { to: '/map', label: 'Map' },
   { to: '/dashboard', label: 'Saved Markets' },

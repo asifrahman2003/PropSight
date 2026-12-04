@@ -5,20 +5,24 @@ import json
 import re
 import os
 import secrets
-import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 from uuid import uuid4
 
+from db_backend import INTEGRITY_ERRORS, Connection, Row, connect
 from ingestion.models import SourceObservation
-from ingestion.names import place_match_key
+from ingestion.names import metro_short_name, place_match_key
 
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = BASE_DIR / "propsight.db"
 DB_PATH = Path(os.environ.get("PROPSIGHT_DB_PATH", DEFAULT_DB_PATH))
+# Postgres in production; SQLite at DB_PATH when unset.
+DATABASE_URL = os.environ.get("DATABASE_URL") or None
+# Postgres schema to use instead of the default (tests use a throwaway one).
+DB_SCHEMA: str | None = None
 
 MARKET_LAYER_KEYS = [
     "rentToPriceRatio",
@@ -36,6 +40,39 @@ MARKET_METRIC_KEYS = {
     "rentBurden": "rent_burden",
     "rentToPriceRatio": "rent_to_price_ratio",
     "population": "population",
+    "daysToPending": "days_to_pending",
+    "priceCutShare": "price_cut_share",
+    "saleToListRatio": "sale_to_list_ratio",
+    "propertyTaxRate": "property_tax_rate",
+}
+
+# Census reports real estate taxes of $10,000 or more as 10,001.
+CENSUS_TAX_TOP_CODE = 10_001
+
+# Zillow metro metrics: staged metric name -> (markets column, provenance key,
+# multiplier to store, methodology). Shares and ratios are stored as percents.
+METRO_MARKET_SPEED = {
+    "days_to_pending": (
+        "days_to_pending",
+        "daysToPending",
+        1.0,
+        "Median days from listing to pending sale for homes in the {metro} metro "
+        "(Zillow, smoothed).",
+    ),
+    "price_cut_share": (
+        "price_cut_share",
+        "priceCutShare",
+        100.0,
+        "Share of for-sale listings with a price cut during the month in the "
+        "{metro} metro (Zillow, smoothed).",
+    ),
+    "sale_to_list": (
+        "sale_to_list_ratio",
+        "saleToListRatio",
+        100.0,
+        "Median sale price as a percentage of final list price in the {metro} "
+        "metro (Zillow, smoothed). Above 100% means homes sell over asking.",
+    ),
 }
 
 LEGACY_METHODOLOGY = {
@@ -92,7 +129,13 @@ CREATE TABLE IF NOT EXISTS markets (
     bound_west REAL NOT NULL,
     region_type TEXT NOT NULL DEFAULT 'city',
     has_vacancy_data INTEGER NOT NULL DEFAULT 1,
-    has_rent_burden_data INTEGER NOT NULL DEFAULT 1
+    has_rent_burden_data INTEGER NOT NULL DEFAULT 1,
+    days_to_pending REAL NOT NULL DEFAULT 0,
+    price_cut_share REAL NOT NULL DEFAULT 0,
+    sale_to_list_ratio REAL NOT NULL DEFAULT 0,
+    has_market_speed_data INTEGER NOT NULL DEFAULT 0,
+    property_tax_rate REAL NOT NULL DEFAULT 0,
+    has_property_tax_data INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS market_zips (
@@ -159,21 +202,30 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
 """
 
 
-def get_connection() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(DB_PATH)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
+def describe_database() -> str:
+    """Where data is going, for command output (never includes credentials)."""
+    if DATABASE_URL:
+        host = DATABASE_URL.split("@", 1)[-1].split("/", 1)[0] or "local socket"
+        return f"Postgres at {host}"
+
+    return f"SQLite at {DB_PATH}"
+
+
+def get_connection() -> Connection:
+    return connect(DATABASE_URL, DB_PATH, DB_SCHEMA)
 
 
 @contextmanager
-def database_connection() -> Iterator[sqlite3.Connection]:
+def database_connection() -> Iterator[Connection]:
+    """A connection whose work is committed together, or rolled back on error."""
     connection = get_connection()
 
     try:
-        with connection:
-            yield connection
+        yield connection
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
     finally:
         connection.close()
 
@@ -195,6 +247,23 @@ def initialize_database() -> None:
             "INTEGER NOT NULL DEFAULT 1",
         )
 
+        for column in ("days_to_pending", "price_cut_share", "sale_to_list_ratio"):
+            ensure_column(connection, "markets", column, "REAL NOT NULL DEFAULT 0")
+
+        ensure_column(
+            connection,
+            "markets",
+            "has_market_speed_data",
+            "INTEGER NOT NULL DEFAULT 0",
+        )
+        ensure_column(connection, "markets", "property_tax_rate", "REAL NOT NULL DEFAULT 0")
+        ensure_column(
+            connection,
+            "markets",
+            "has_property_tax_data",
+            "INTEGER NOT NULL DEFAULT 0",
+        )
+
         if migrated:
             # Old values were an affordability index, not a rent burden
             # percentage; withdraw them until the next Census refresh.
@@ -210,11 +279,11 @@ def initialize_database() -> None:
         clear_curated_housing_pressure(connection)
 
 
-def table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
-    return {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+def table_columns(connection: Connection, table: str) -> set[str]:
+    return connection.table_columns(table)
 
 
-def rename_affordability_columns(connection: sqlite3.Connection) -> bool:
+def rename_affordability_columns(connection: Connection) -> bool:
     """Move the old affordability-index columns to rent burden.
 
     Safe to re-run from a partly migrated database: SQLite applies each
@@ -251,7 +320,7 @@ def rename_affordability_columns(connection: sqlite3.Connection) -> bool:
     return migrated or leftover is not None
 
 
-def clear_curated_housing_pressure(connection: sqlite3.Connection) -> None:
+def clear_curated_housing_pressure(connection: Connection) -> None:
     """Withdraw vacancy and rent burden values that never came from a source.
 
     The original seed markets shipped hand-entered vacancy and rent burden
@@ -297,22 +366,17 @@ def clear_curated_housing_pressure(connection: sqlite3.Connection) -> None:
 
 
 def ensure_column(
-    connection: sqlite3.Connection,
+    connection: Connection,
     table: str,
     column: str,
     definition: str,
 ) -> None:
-    columns = {
-        row["name"]
-        for row in connection.execute(f"PRAGMA table_info({table})").fetchall()
-    }
-
-    if column not in columns:
+    if column not in connection.table_columns(table):
         connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def upsert_metric_provenance(
-    connection: sqlite3.Connection,
+    connection: Connection,
     market_id: str,
     metric_key: str,
     source: str,
@@ -350,7 +414,7 @@ def upsert_metric_provenance(
     )
 
 
-def backfill_legacy_provenance(connection: sqlite3.Connection) -> None:
+def backfill_legacy_provenance(connection: Connection) -> None:
     markets = connection.execute("SELECT * FROM markets").fetchall()
     loaded_at = datetime.now(timezone.utc).isoformat()
 
@@ -383,10 +447,11 @@ def backfill_legacy_provenance(connection: sqlite3.Connection) -> None:
         for metric_key in available_metrics:
             connection.execute(
                 """
-                INSERT OR IGNORE INTO market_metric_sources (
+                INSERT INTO market_metric_sources (
                     market_id, metric_key, source, observed_at, loaded_at,
                     methodology, derived_from
                 ) VALUES (?, ?, ?, ?, ?, ?, '[]')
+                ON CONFLICT (market_id, metric_key) DO NOTHING
                 """,
                 (
                     market["id"],
@@ -416,7 +481,7 @@ def create_user(
                 """,
                 (user_id, name.strip(), normalized_email, password_hash),
             )
-    except sqlite3.IntegrityError:
+    except INTEGRITY_ERRORS:
         return None
 
     return fetch_user_by_id(user_id)
@@ -438,7 +503,7 @@ def fetch_user_credentials(email: str) -> dict[str, str] | None:
             """
             SELECT id, name, email, password_hash, created_at
             FROM users
-            WHERE email = ? COLLATE NOCASE
+            WHERE lower(email) = lower(?)
             """,
             (email.strip().lower(),),
         ).fetchone()
@@ -506,7 +571,7 @@ def hash_session_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def serialize_user(row: sqlite3.Row) -> dict[str, str]:
+def serialize_user(row: Row) -> dict[str, str]:
     return {
         "id": row["id"],
         "name": row["name"],
@@ -698,7 +763,7 @@ def insert_catalog_markets(markets: list[dict[str, Any]]) -> list[str]:
 
 
 def persist_market_provenance(
-    connection: sqlite3.Connection,
+    connection: Connection,
     market: dict[str, Any],
 ) -> None:
     for metric_key, provenance in market.get("provenance", {}).items():
@@ -724,7 +789,7 @@ def fetch_market(market_id: str) -> dict[str, Any] | None:
         if row is None:
             return None
 
-        return serialize_market(connection, row)
+        return serialize_markets(connection, [row])[0]
 
 
 def fetch_markets_by_ids(market_ids: list[str]) -> list[dict[str, Any]]:
@@ -740,7 +805,7 @@ def fetch_markets_by_ids(market_ids: list[str]) -> list[dict[str, Any]]:
             market_ids,
         ).fetchall()
 
-        markets = [serialize_market(connection, row) for row in rows]
+        markets = serialize_markets(connection, rows)
 
     return sorted(markets, key=lambda market: requested_order[market["id"]])
 
@@ -752,7 +817,7 @@ def fetch_all_markets() -> list[dict[str, Any]]:
             "SELECT * FROM markets ORDER BY population DESC, city ASC",
         ).fetchall()
 
-        return [serialize_market(connection, row) for row in rows]
+        return serialize_markets(connection, rows)
 
 
 def fetch_saved_markets(user_id: str) -> list[dict[str, Any]]:
@@ -768,7 +833,7 @@ def fetch_saved_markets(user_id: str) -> list[dict[str, Any]]:
             (user_id,),
         ).fetchall()
 
-        return [serialize_market(connection, row) for row in rows]
+        return serialize_markets(connection, rows)
 
 
 def fetch_saved_market_ids(user_id: str) -> list[str]:
@@ -793,8 +858,9 @@ def save_market_for_user(user_id: str, market_id: str) -> bool:
     with database_connection() as connection:
         connection.execute(
             """
-            INSERT OR IGNORE INTO saved_markets (user_id, market_id)
+            INSERT INTO saved_markets (user_id, market_id)
             VALUES (?, ?)
+            ON CONFLICT (user_id, market_id) DO NOTHING
             """,
             (user_id, market_id),
         )
@@ -883,11 +949,16 @@ def replace_source_observations(
 
         connection.executemany(
             """
-            INSERT OR REPLACE INTO source_observations (
+            INSERT INTO source_observations (
                 source, metric, region_id, region_name, region_type,
                 state, observed_at, value
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (source, metric, region_id, observed_at) DO UPDATE SET
+                region_name = excluded.region_name,
+                region_type = excluded.region_type,
+                state = excluded.state,
+                value = excluded.value
             """,
             rows,
         )
@@ -916,12 +987,15 @@ def count_source_observations(source: str, metric: str | None = None) -> int:
 
 def start_pipeline_run() -> int:
     with database_connection() as connection:
-        cursor = connection.execute(
-            "INSERT INTO pipeline_runs (started_at, status) VALUES (?, 'running')",
+        row = connection.execute(
+            """
+            INSERT INTO pipeline_runs (started_at, status) VALUES (?, 'running')
+            RETURNING id
+            """,
             (datetime.now(timezone.utc).isoformat(),),
-        )
+        ).fetchone()
 
-    return int(cursor.lastrowid)
+    return int(row["id"])
 
 
 def finish_pipeline_run(run_id: int, status: str, summary: dict[str, Any]) -> None:
@@ -1227,7 +1301,7 @@ def promote_zillow_observations() -> dict[str, Any]:
 
 
 def latest_place_metrics(
-    rows: list[sqlite3.Row],
+    rows: list[Row],
 ) -> dict[tuple[str, str], dict[str, tuple[str, float, str]]]:
     """Group staged place rows by (city, state), keeping each metric's latest value.
 
@@ -1267,7 +1341,7 @@ def latest_place_metrics(
 
 
 def set_trend_metric_all_months(
-    connection: sqlite3.Connection,
+    connection: Connection,
     market_id: str,
     column: str,
     value: float,
@@ -1327,6 +1401,8 @@ def promote_census_observations() -> dict[str, Any]:
             for_rent = value("forRentUnits")
             rented_not_occupied = value("rentedNotOccupiedUnits")
             rent_burden = value("medianRentBurden")
+            real_estate_taxes = value("medianRealEstateTaxes")
+            owner_home_value = value("medianOwnerHomeValue")
 
             if population is not None:
                 updates["population"] = round(population)
@@ -1379,6 +1455,29 @@ def promote_census_observations() -> dict[str, Any]:
                     )
                 )
 
+            if real_estate_taxes and owner_home_value:
+                updates["property_tax_rate"] = round(
+                    real_estate_taxes / owner_home_value * 100, 2
+                )
+                updates["has_property_tax_data"] = 1
+                top_coded = real_estate_taxes >= CENSUS_TAX_TOP_CODE
+                provenance.append(
+                    (
+                        "propertyTaxRate",
+                        "Derived from U.S. Census ACS",
+                        "Median real estate taxes paid divided by median home value "
+                        f"for owner-occupied homes (tables B25103, B25077), {survey}. "
+                        + (
+                            "Census caps reported taxes at $10,000+, so this rate "
+                            "is a lower bound. "
+                            if top_coded
+                            else ""
+                        )
+                        + "Investors without a homestead exemption may pay more.",
+                        [],
+                    )
+                )
+
             if not updates:
                 continue
 
@@ -1424,6 +1523,108 @@ def promote_census_observations() -> dict[str, Any]:
         "marketsPromoted": len(promoted),
         "marketIds": promoted,
         "skipped": skipped,
+    }
+
+
+def promote_metro_market_speed() -> dict[str, Any]:
+    """Give each city its metro's latest Zillow market-speed metrics."""
+    with database_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT metric, region_name, observed_at, value, loaded_at
+            FROM source_observations
+            WHERE source = 'zillow_metro'
+            """
+        ).fetchall()
+        latest: dict[tuple[str, str], tuple[str, float, str]] = {}
+
+        for row in rows:
+            key = (row["region_name"], row["metric"])
+            current = latest.get(key)
+
+            if current is None or row["observed_at"] > current[0]:
+                latest[key] = (row["observed_at"], float(row["value"]), row["loaded_at"])
+
+        markets = connection.execute("SELECT id, metro, state FROM markets").fetchall()
+        promoted: list[str] = []
+        skipped: list[dict[str, str]] = []
+
+        for market in markets:
+            metro = metro_short_name(market["metro"], market["state"])
+            values = {
+                metric: latest[(metro, metric)]
+                for metric in METRO_MARKET_SPEED
+                if (metro, metric) in latest
+            }
+
+            if len(values) < len(METRO_MARKET_SPEED):
+                skipped.append(
+                    {
+                        "region": f"{market['id']} ({metro})",
+                        "reason": "Zillow has no complete market-speed data for this metro.",
+                    }
+                )
+                connection.execute(
+                    "UPDATE markets SET has_market_speed_data = 0 WHERE id = ?",
+                    (market["id"],),
+                )
+                continue
+
+            for metric, (observed_at, value, loaded_at) in values.items():
+                column, metric_key, multiplier, methodology = METRO_MARKET_SPEED[metric]
+                connection.execute(
+                    f"UPDATE markets SET {column} = ? WHERE id = ?",
+                    (round(value * multiplier, 1), market["id"]),
+                )
+                upsert_metric_provenance(
+                    connection,
+                    market["id"],
+                    metric_key,
+                    "Zillow Research (metro)",
+                    observed_at,
+                    loaded_at,
+                    methodology.format(metro=metro),
+                )
+
+            connection.execute(
+                "UPDATE markets SET has_market_speed_data = 1 WHERE id = ?",
+                (market["id"],),
+            )
+            promoted.append(market["id"])
+
+    return {
+        "source": "zillow_metro",
+        "regionsEvaluated": len({metro for metro, _ in latest}),
+        "marketsPromoted": len(promoted),
+        "marketIds": promoted,
+        "skipped": skipped,
+    }
+
+
+def fetch_economic_indicators() -> dict[str, Any]:
+    """Latest value of each national series (currently the 30-year mortgage rate)."""
+    with database_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT metric, region_id, observed_at, value, loaded_at
+            FROM source_observations AS outer_row
+            WHERE source = 'fred'
+              AND observed_at = (
+                  SELECT MAX(observed_at) FROM source_observations
+                  WHERE source = 'fred' AND metric = outer_row.metric
+              )
+            """
+        ).fetchall()
+
+    return {
+        row["metric"]: {
+            "value": row["value"],
+            "observedAt": row["observed_at"],
+            "seriesId": row["region_id"].split(":", 1)[-1],
+            "source": "Freddie Mac PMMS via FRED",
+            "loadedAt": row["loaded_at"],
+        }
+        for row in rows
     }
 
 
@@ -1562,7 +1763,7 @@ def promote_source_observations() -> dict[str, Any]:
 
 
 def update_latest_trend_metric(
-    connection: sqlite3.Connection,
+    connection: Connection,
     market_id: str,
     column: str,
     value: float | int,
@@ -1710,36 +1911,55 @@ def search_markets(
     return limited_markets, metadata
 
 
-def serialize_market(
-    connection: sqlite3.Connection,
-    row: sqlite3.Row,
-) -> dict[str, Any]:
-    zip_rows = connection.execute(
-        """
-        SELECT zip_code FROM market_zips
-        WHERE market_id = ?
-        ORDER BY sort_order ASC
-        """,
-        (row["id"],),
-    ).fetchall()
-    trend_rows = connection.execute(
-        """
-        SELECT month, home_value, rent, rent_burden, vacancy_rate
-        FROM market_trends
-        WHERE market_id = ?
-        ORDER BY sort_order ASC
-        """,
-        (row["id"],),
-    ).fetchall()
-    provenance_rows = connection.execute(
-        """
-        SELECT metric_key, source, observed_at, methodology
-        FROM market_metric_sources
-        WHERE market_id = ?
-        """,
-        (row["id"],),
-    ).fetchall()
+def serialize_markets(connection: Connection, rows: list[Row]) -> list[dict[str, Any]]:
+    """Serialize market rows with their ZIPs, trends, and sources.
 
+    Related rows are loaded with one query per table for all markets at once,
+    instead of three queries per market: against a hosted database each query
+    is a network round trip.
+    """
+    if not rows:
+        return []
+
+    ids = [row["id"] for row in rows]
+    placeholders = ", ".join("?" for _ in ids)
+    zips: dict[str, list[Row]] = {market_id: [] for market_id in ids}
+    trends: dict[str, list[Row]] = {market_id: [] for market_id in ids}
+    provenance: dict[str, list[Row]] = {market_id: [] for market_id in ids}
+
+    for target, sql in (
+        (zips, f"""
+            SELECT market_id, zip_code FROM market_zips
+            WHERE market_id IN ({placeholders})
+            ORDER BY market_id, sort_order ASC
+        """),
+        (trends, f"""
+            SELECT market_id, month, home_value, rent, rent_burden, vacancy_rate
+            FROM market_trends
+            WHERE market_id IN ({placeholders})
+            ORDER BY market_id, sort_order ASC
+        """),
+        (provenance, f"""
+            SELECT market_id, metric_key, source, observed_at, methodology
+            FROM market_metric_sources
+            WHERE market_id IN ({placeholders})
+        """),
+    ):
+        for related in connection.execute(sql, ids).fetchall():
+            target[related["market_id"]].append(related)
+
+    return [
+        serialize_market_row(row, zips[row["id"]], trends[row["id"]], provenance[row["id"]])
+        for row in rows
+    ]
+
+
+def serialize_market_row(
+    row: Row,
+    zip_rows: list[Row],
+    trend_rows: list[Row],
+    provenance_rows: list[Row],
+) -> dict[str, Any]:
     return {
         "id": row["id"],
         "city": row["city"],
@@ -1782,9 +2002,19 @@ def serialize_market(
             "rentBurden": row["rent_burden"],
             "rentToPriceRatio": row["rent_to_price_ratio"],
         },
+        "marketSpeed": {
+            "metro": metro_short_name(row["metro"], row["state"]),
+            "daysToPending": row["days_to_pending"],
+            "priceCutShare": row["price_cut_share"],
+            "saleToListRatio": row["sale_to_list_ratio"],
+        },
+        # Annual property tax as a percent of home value.
+        "propertyTaxRate": row["property_tax_rate"],
         "dataCoverage": {
             "vacancyRate": bool(row["has_vacancy_data"]),
             "rentBurden": bool(row["has_rent_burden_data"]),
+            "marketSpeed": bool(row["has_market_speed_data"]),
+            "propertyTax": bool(row["has_property_tax_data"]),
         },
         "provenance": {
             provenance_row["metric_key"]: {

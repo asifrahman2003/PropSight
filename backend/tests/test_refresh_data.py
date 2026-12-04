@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import database  # noqa: E402
 from database import (  # noqa: E402
     count_source_observations,
+    fetch_economic_indicators,
     fetch_latest_pipeline_run,
     fetch_market,
     get_data_source_status,
@@ -27,6 +28,7 @@ from ingestion.models import SourceObservation  # noqa: E402
 from market_seed import MARKET_SEED  # noqa: E402
 from quality import check_place_source, check_zillow_metric  # noqa: E402
 from refresh_data import run_refresh  # noqa: E402
+from tests.support import use_fresh_database  # noqa: E402
 
 MONTHS = ["2026-07-31", "2026-08-31", "2026-09-30"]
 TODAY = date(2026, 10, 15)
@@ -92,10 +94,46 @@ def fake_acs(api_key: str) -> list[dict[str, object]]:
                 "forRentUnits": 18_000,
                 "rentedNotOccupiedUnits": 2_000,
                 "medianRentBurden": 31.4,
+                # Atlanta's taxes hit the Census $10,000+ cap.
+                "medianRealEstateTaxes": 10_001 if place == "04000" else 2_000,
+                "medianOwnerHomeValue": 400_000,
             }
         )
 
     return profiles
+
+
+# Metro short name -> (days to pending, price-cut share, sale-to-list) per month.
+METRO_VALUES = {
+    ("Phoenix, AZ", "AZ"): ([40, 44, 47], [0.30, 0.32, 0.33], [0.985, 0.983, 0.982]),
+    ("Tucson, AZ", "AZ"): ([38, 41, 43], [0.28, 0.29, 0.30], [0.981, 0.980, 0.979]),
+    ("Dallas, TX", "TX"): ([36, 39, 42], [0.31, 0.33, 0.34], [0.975, 0.974, 0.973]),
+    # Listed under a different state than its name, like Zillow's DC metro.
+    ("Atlanta, GA", "AL"): ([28, 30, 33], [0.25, 0.27, 0.28], [0.990, 0.988, 0.987]),
+}
+METRO_FILES = {"days_to_pending": 0, "price_cut_share": 1, "sale_to_list": 2}
+
+
+def write_metro_csvs(directory: Path, values=METRO_VALUES) -> None:
+    for metric, index in METRO_FILES.items():
+        with (directory / f"metro_{metric}.csv").open("w", newline="", encoding="utf-8") as file:
+            writer = csv.writer(file)
+            writer.writerow(
+                ["RegionID", "SizeRank", "RegionName", "RegionType", "StateName", *MONTHS]
+            )
+            writer.writerow([102001, 0, "United States", "country", "", 1, 1, 1])
+
+            for row_id, ((name, state), series) in enumerate(values.items()):
+                writer.writerow([2000 + row_id, row_id + 1, name, "msa", state, *series[index]])
+
+
+def write_fred_csv(directory: Path, rates=("6.90", ".", "6.85")) -> None:
+    with (directory / "fred_MORTGAGE30US.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["observation_date", "MORTGAGE30US"])
+
+        for day, rate in zip(["2026-09-25", "2026-10-02", "2026-10-09"], rates, strict=True):
+            writer.writerow([day, rate])
 
 
 def write_zillow_csv(path: Path, values: dict[tuple[str, str], list[float]]) -> None:
@@ -111,22 +149,23 @@ def write_zillow_csv(path: Path, values: dict[tuple[str, str], list[float]]) -> 
 
 class RefreshDataTestCase(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.original_db_path = database.DB_PATH
-        database.DB_PATH = Path(self.temp_dir.name) / "refresh.db"
+        self.reset_database = use_fresh_database()
         seed_database(MARKET_SEED)
+        self.temp_dir = tempfile.TemporaryDirectory()
         self.csv_dir = Path(self.temp_dir.name) / "csv"
         self.csv_dir.mkdir()
         self.write_fixtures(HOME_VALUES, RENTS)
 
     def tearDown(self) -> None:
-        database.DB_PATH = self.original_db_path
+        self.reset_database()
         self.temp_dir.cleanup()
 
     def write_fixtures(self, home_values, rents, places=PLACES) -> None:
         write_zillow_csv(self.csv_dir / "zhvi.csv", home_values)
         write_zillow_csv(self.csv_dir / "zori.csv", rents)
         write_population_csv(self.csv_dir / "population.csv", places)
+        write_metro_csvs(self.csv_dir)
+        write_fred_csv(self.csv_dir)
 
     def test_successful_refresh_updates_markets_and_records_run(self) -> None:
         summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
@@ -198,7 +237,54 @@ class RefreshDataTestCase(unittest.TestCase):
         summary = run_refresh(today=TODAY, download=fake_download)
 
         self.assertEqual(summary["status"], "succeeded")
-        self.assertEqual(len(requested), 3)
+        # Zillow city x2, Zillow metro x3, population, FRED
+        self.assertEqual(len(requested), 7)
+
+    def test_cities_get_their_metro_market_speed(self) -> None:
+        summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        self.assertEqual(summary["status"], "succeeded")
+        phoenix = fetch_market("phoenix-az")
+        self.assertTrue(phoenix["dataCoverage"]["marketSpeed"])
+        self.assertEqual(phoenix["marketSpeed"]["metro"], "Phoenix, AZ")
+        self.assertEqual(phoenix["marketSpeed"]["daysToPending"], 47)
+        self.assertEqual(phoenix["marketSpeed"]["priceCutShare"], 33.0)
+        self.assertEqual(phoenix["marketSpeed"]["saleToListRatio"], 98.2)
+        self.assertIn("Phoenix, AZ", phoenix["provenance"]["daysToPending"]["methodology"])
+
+    def test_metro_listed_under_another_state_still_counts(self) -> None:
+        summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        metro = [s for s in summary["sources"] if s["source"] == "zillow_metro"]
+        self.assertEqual([s["warnings"] for s in metro], [[], [], []])
+        self.assertTrue(fetch_market("atlanta-ga")["dataCoverage"]["marketSpeed"])
+
+    def test_seasonal_swing_does_not_block_refresh(self) -> None:
+        swings = dict(METRO_VALUES)
+        swings[("Phoenix, AZ", "AZ")] = ([30, 35, 52], [0.20, 0.25, 0.36], [0.99, 0.99, 0.98])
+        write_metro_csvs(self.csv_dir, swings)
+
+        summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        self.assertEqual(summary["status"], "succeeded")
+
+    def test_mortgage_rate_is_served_as_an_indicator(self) -> None:
+        run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        rate = fetch_economic_indicators()["mortgageRate30"]
+
+        self.assertEqual(rate["value"], 6.85)
+        self.assertEqual(rate["observedAt"], "2026-10-09")
+        self.assertEqual(rate["seriesId"], "MORTGAGE30US")
+
+    def test_implausible_mortgage_rate_blocks_refresh(self) -> None:
+        write_fred_csv(self.csv_dir, rates=("6.90", "6.88", "68.5"))
+
+        summary = run_refresh(csv_dir=self.csv_dir, today=TODAY)
+
+        self.assertEqual(summary["status"], "failed")
+        fred = next(s for s in summary["sources"] if s["source"] == "fred")
+        self.assertIn("68.5", fred["errors"][0])
 
     def test_acs_fills_rental_vacancy_and_rent_burden(self) -> None:
         summary = run_refresh(
@@ -216,6 +302,12 @@ class RefreshDataTestCase(unittest.TestCase):
         self.assertEqual(phoenix["metrics"]["vacancyRate"], 5.62)
         self.assertEqual(phoenix["metrics"]["rentBurden"], 31.4)
         self.assertTrue(phoenix["dataCoverage"]["rentBurden"])
+        # 2,000 taxes / 400,000 value
+        self.assertEqual(phoenix["propertyTaxRate"], 0.5)
+        self.assertTrue(phoenix["dataCoverage"]["propertyTax"])
+        self.assertNotIn("lower bound", phoenix["provenance"]["propertyTaxRate"]["methodology"])
+        atlanta = fetch_market("atlanta-ga")
+        self.assertIn("lower bound", atlanta["provenance"]["propertyTaxRate"]["methodology"])
         self.assertTrue(phoenix["dataCoverage"]["vacancyRate"])
         # Population estimate (newer) wins over the ACS 5-year population.
         self.assertEqual(phoenix["population"], 1_665_481)
@@ -271,14 +363,11 @@ class RefreshDataTestCase(unittest.TestCase):
 
 class RentBurdenMigrationTestCase(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.original_db_path = database.DB_PATH
-        database.DB_PATH = Path(self.temp_dir.name) / "migrate.db"
+        self.reset_database = use_fresh_database()
         seed_database(MARKET_SEED)
 
     def tearDown(self) -> None:
-        database.DB_PATH = self.original_db_path
-        self.temp_dir.cleanup()
+        self.reset_database()
 
     def test_old_affordability_columns_are_renamed_and_cleared(self) -> None:
         # Recreate the pre-rename layout with an old index value in place.

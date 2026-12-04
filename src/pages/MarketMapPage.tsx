@@ -153,7 +153,8 @@ export const MarketMapPage = () => {
             </p>
           </div>
 
-          <div className="divide-y divide-white/10">
+          {/* Hundreds of markets: scroll inside a box about as tall as the map. */}
+          <div className="thin-scrollbar max-h-[420px] divide-y divide-white/10 overflow-y-auto lg:max-h-[520px]">
             <div className="border-b border-white/10 p-4 lg:hidden">
               <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
                 Tracked Markets
@@ -175,9 +176,11 @@ export const MarketMapPage = () => {
                   </span>
                 </span>
                 <span className="text-amber-300">
-                  {mapMetricLayers[metricLayer].formatValue(
-                    mapMetricLayers[metricLayer].getValue(market),
-                  )}
+                  {mapMetricLayers[metricLayer].isAvailable(market)
+                    ? mapMetricLayers[metricLayer].formatValue(
+                        mapMetricLayers[metricLayer].getValue(market),
+                      )
+                    : '—'}
                 </span>
               </Link>
             ))}
