@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { RouteError } from './components/shared/RouteError'
 import { AppLayout } from './components/layout/AppLayout'
 import { PageLoader } from './components/shared/PageLoader'
 import { AnimationProvider } from './context/AnimationProvider'
@@ -95,6 +96,7 @@ const router = createBrowserRouter([
   {
     path: '/',
     element: <AppLayout />,
+    errorElement: <RouteError />,
     children: [
       {
         index: true,
