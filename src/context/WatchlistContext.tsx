@@ -5,7 +5,9 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react'
+import { hasApiBaseUrl } from '../services/apiClient'
 import { marketsApi } from '../services/marketsApi'
+import { useAuth } from './auth'
 import { WatchlistContext } from './watchlist'
 
 const WATCHLIST_KEY = 'propsight.watchlist'
@@ -33,6 +35,7 @@ const getInitialSavedMarkets = () => {
 }
 
 export const WatchlistProvider = ({ children }: PropsWithChildren) => {
+  const { user, loading: authLoading } = useAuth()
   const [savedMarketIds, setSavedMarketIds] = useState<string[]>(() =>
     getInitialSavedMarkets(),
   )
@@ -41,19 +44,41 @@ export const WatchlistProvider = ({ children }: PropsWithChildren) => {
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    localStorage.setItem(WATCHLIST_KEY, JSON.stringify(savedMarketIds))
-  }, [savedMarketIds])
+    if (!hasApiBaseUrl || !user) {
+      localStorage.setItem(WATCHLIST_KEY, JSON.stringify(savedMarketIds))
+    }
+  }, [savedMarketIds, user])
 
   useEffect(() => {
     let cancelled = false
 
     const loadSavedMarkets = async () => {
+      if (authLoading) return
+
+      if (!hasApiBaseUrl || !user) {
+        setSavedMarketIds(getInitialSavedMarkets())
+        setLoadingSavedMarkets(false)
+        setSavedMarketsError(null)
+        return
+      }
+
       setLoadingSavedMarkets(true)
       setSavedMarketsError(null)
 
       try {
-        const { savedMarketIds: nextSavedMarketIds } =
+        let { savedMarketIds: nextSavedMarketIds } =
           await marketsApi.getSavedMarkets()
+        const guestMarketIds = getInitialSavedMarkets()
+        const unsyncedMarketIds = guestMarketIds.filter(
+          (marketId) => !nextSavedMarketIds.includes(marketId),
+        )
+
+        if (unsyncedMarketIds.length > 0) {
+          await Promise.all(
+            unsyncedMarketIds.map((marketId) => marketsApi.saveMarket(marketId)),
+          )
+          nextSavedMarketIds = (await marketsApi.getSavedMarkets()).savedMarketIds
+        }
 
         if (!cancelled) {
           setSavedMarketIds(nextSavedMarketIds)
@@ -78,7 +103,7 @@ export const WatchlistProvider = ({ children }: PropsWithChildren) => {
     return () => {
       cancelled = true
     }
-  }, [reloadKey])
+  }, [authLoading, reloadKey, user])
 
   const toggleSavedMarket = useCallback((marketId: string) => {
     const previousState = savedMarketIds
@@ -88,6 +113,8 @@ export const WatchlistProvider = ({ children }: PropsWithChildren) => {
       : [...previousState, marketId]
 
     setSavedMarketIds(nextState)
+
+    if (!hasApiBaseUrl || !user) return
 
     const request = saved
       ? marketsApi.deleteSavedMarket(marketId)
@@ -106,7 +133,7 @@ export const WatchlistProvider = ({ children }: PropsWithChildren) => {
             : 'Unable to update saved markets.',
         )
       })
-  }, [savedMarketIds])
+  }, [savedMarketIds, user])
 
   const reloadSavedMarkets = useCallback(() => {
     setReloadKey((currentKey) => currentKey + 1)

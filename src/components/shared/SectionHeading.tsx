@@ -20,7 +20,7 @@ export const SectionHeading = ({
           {eyebrow}
         </p>
       ) : null}
-      <h2 className="font-heading text-2xl font-semibold text-zinc-100 md:text-3xl">
+      <h2 className="break-words font-heading text-2xl font-semibold leading-tight text-zinc-100 md:text-3xl">
         {title}
       </h2>
       {description ? (

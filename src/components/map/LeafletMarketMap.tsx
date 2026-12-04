@@ -17,11 +17,12 @@ type LeafletMarketMapProps = {
 const createMarkerIcon = (market: MarketData, metricLayer: MapMetricLayer) => {
   const layer = mapMetricLayers[metricLayer]
   const value = layer.getValue(market)
-  const tone = layer.getTone(value)
+  const available = layer.isAvailable(market)
+  const tone = available ? layer.getTone(value) : 'neutral'
 
   return L.divIcon({
     className: `propsight-leaflet-marker propsight-leaflet-marker--${tone}`,
-    html: `<span>${layer.formatValue(value)}</span>`,
+    html: `<span>${available ? layer.formatValue(value) : 'N/A'}</span>`,
     iconSize: [44, 44],
     iconAnchor: [22, 22],
     popupAnchor: [0, -18],
@@ -83,6 +84,7 @@ export const LeafletMarketMap = ({
     markets.forEach((market) => {
       const layer = mapMetricLayers[metricLayer]
       const value = layer.getValue(market)
+      const available = layer.isAvailable(market)
       const position = L.latLng(
         market.geo.center.latitude,
         market.geo.center.longitude,
@@ -92,9 +94,9 @@ export const LeafletMarketMap = ({
 
       L.marker(position, { icon: createMarkerIcon(market, metricLayer) })
         .bindPopup(
-          `<strong>${market.city}, ${market.state}</strong><br />${layer.label}: ${layer.formatValue(
-            value,
-          )}<br /><a href="/market/${market.id}">Open dashboard</a>`,
+          `<strong>${market.city}, ${market.state}</strong><br />${layer.label}: ${
+            available ? layer.formatValue(value) : 'Not available'
+          }<br /><a href="/market/${market.id}">Open dashboard</a>`,
         )
         .addTo(layerRef.current as L.LayerGroup)
     })
@@ -131,8 +133,8 @@ export const LeafletMarketMap = ({
   }, [markets, metricLayer, motion])
 
   return (
-    <div className="relative min-h-[520px] overflow-hidden border border-white/10 bg-black">
-      <div ref={mapElementRef} className="h-[520px] w-full" />
+    <div className="relative min-h-[360px] overflow-hidden border border-white/10 bg-black sm:min-h-[460px] lg:min-h-[520px]">
+      <div ref={mapElementRef} className="h-[360px] w-full sm:h-[460px] lg:h-[520px]" />
     </div>
   )
 }

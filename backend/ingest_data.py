@@ -6,12 +6,16 @@ import os
 from pathlib import Path
 
 from database import (
+    delete_source_observations,
+    get_data_source_status,
     initialize_database,
-    summarize_source_observations,
+    insert_catalog_markets,
+    promote_source_observations,
     upsert_source_observations,
 )
-from ingestion.census import fetch_acs_place_profile
-from ingestion.hud import fetch_fair_market_rent_by_zip
+from ingestion.census import build_acs_place_observations, fetch_acs_place_profile
+from ingestion.catalog import build_catalog_markets
+from ingestion.hud import build_hud_fmr_observations, fetch_fair_market_rent_by_zip
 from ingestion.zillow import parse_zillow_csv
 
 
@@ -33,10 +37,19 @@ def main() -> None:
     )
     zillow_parser.add_argument("--region-type", default="market")
     zillow_parser.add_argument("--limit-rows", type=int)
+    zillow_parser.add_argument(
+        "--regions",
+        help="Comma-separated names or City:ST pairs, such as Phoenix:AZ,Tucson:AZ.",
+    )
+    zillow_parser.add_argument(
+        "--replace",
+        action="store_true",
+        help="Clear existing Zillow observations for this metric before loading.",
+    )
 
     census_parser = subparsers.add_parser(
         "census-place",
-        help="Preview Census ACS profile values for one place FIPS.",
+        help="Fetch and stage Census ACS profile values for one place FIPS.",
     )
     census_parser.add_argument("--state-fips", required=True)
     census_parser.add_argument("--place-fips", required=True)
@@ -45,7 +58,7 @@ def main() -> None:
 
     hud_parser = subparsers.add_parser(
         "hud-fmr",
-        help="Preview HUD Fair Market Rent response for one ZIP code.",
+        help="Fetch and stage HUD Fair Market Rent values for one ZIP code.",
     )
     hud_parser.add_argument("--zip", required=True)
     hud_parser.add_argument("--year", required=True, type=int)
@@ -55,45 +68,122 @@ def main() -> None:
         "summary",
         help="Print current source_observations staging summary.",
     )
+    subparsers.add_parser(
+        "promote",
+        help="Promote staged Zillow observations into matching catalog markets.",
+    )
+    catalog_parser = subparsers.add_parser(
+        "catalog",
+        help="Add geocoded catalog markets from Zillow and Census downloads.",
+    )
+    catalog_parser.add_argument("--zhvi", required=True, type=Path)
+    catalog_parser.add_argument("--zori", required=True, type=Path)
+    catalog_parser.add_argument("--gazetteer", required=True, type=Path)
+    catalog_parser.add_argument("--population", required=True, type=Path)
+    catalog_parser.add_argument("--limit", type=int, default=25)
 
     args = parser.parse_args()
     initialize_database()
 
     if args.command == "zillow":
+        deleted = (
+            delete_source_observations("zillow", args.metric)
+            if args.replace
+            else 0
+        )
         observations, result = parse_zillow_csv(
             args.csv,
             metric=args.metric,
             region_type=args.region_type,
             limit_rows=args.limit_rows,
+            region_names=(
+                {
+                    region.strip().lower()
+                    for region in args.regions.split(",")
+                    if region.strip()
+                }
+                if args.regions
+                else None
+            ),
         )
         inserted = upsert_source_observations(observations)
-        print(json.dumps({**result.__dict__, "upserted": inserted}, indent=2))
+        print(
+            json.dumps(
+                {**result.__dict__, "deleted": deleted, "upserted": inserted},
+                indent=2,
+            )
+        )
         return
 
     if args.command == "census-place":
-        payload = fetch_acs_place_profile(
-            state_fips=args.state_fips,
-            place_fips=args.place_fips,
-            year=args.year,
-            api_key=args.api_key,
+        try:
+            payload = fetch_acs_place_profile(
+                state_fips=args.state_fips,
+                place_fips=args.place_fips,
+                year=args.year,
+                api_key=args.api_key,
+            )
+        except Exception as error:
+            raise SystemExit(f"Census ingestion failed: {error}") from error
+        observations = build_acs_place_observations(payload)
+        inserted = upsert_source_observations(observations)
+        print(
+            json.dumps(
+                {"source": "census_acs", "profile": payload, "upserted": inserted},
+                indent=2,
+            )
         )
-        print(json.dumps(payload, indent=2))
         return
 
     if args.command == "hud-fmr":
         if not args.token:
             raise SystemExit("HUD token required. Set HUD_API_TOKEN or pass --token.")
 
-        payload = fetch_fair_market_rent_by_zip(
-            zip_code=args.zip,
-            year=args.year,
-            access_token=args.token,
+        try:
+            payload = fetch_fair_market_rent_by_zip(
+                zip_code=args.zip,
+                year=args.year,
+                access_token=args.token,
+            )
+        except Exception as error:
+            raise SystemExit(f"HUD ingestion failed: {error}") from error
+        observations = build_hud_fmr_observations(payload, args.zip, args.year)
+        inserted = upsert_source_observations(observations)
+        print(
+            json.dumps(
+                {"source": "hud_fmr", "zip": args.zip, "upserted": inserted},
+                indent=2,
+            )
         )
-        print(json.dumps(payload, indent=2))
         return
 
     if args.command == "summary":
-        print(json.dumps(summarize_source_observations(), indent=2))
+        print(json.dumps(get_data_source_status(), indent=2))
+        return
+
+    if args.command == "promote":
+        print(json.dumps(promote_source_observations(), indent=2))
+        return
+
+    if args.command == "catalog":
+        markets = build_catalog_markets(
+            args.zhvi,
+            args.zori,
+            args.gazetteer,
+            args.population,
+            limit=max(1, min(args.limit, 100)),
+        )
+        inserted = insert_catalog_markets(markets)
+        print(
+            json.dumps(
+                {
+                    "candidates": len(markets),
+                    "inserted": len(inserted),
+                    "marketIds": inserted,
+                },
+                indent=2,
+            )
+        )
 
 
 if __name__ == "__main__":

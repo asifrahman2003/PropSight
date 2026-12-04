@@ -11,6 +11,7 @@ import {
 import { useAnimationSettings } from '../../context/animation'
 import type { TrendPoint } from '../../types/market'
 import { currency, percent } from '../../utils/formatters'
+import { RESPONSIVE_CHART_INITIAL_DIMENSION } from './chartConfig'
 
 type MarketTrendChartProps = {
   data: TrendPoint[]
@@ -31,15 +32,19 @@ export const MarketTrendChart = ({ data }: MarketTrendChartProps) => {
   const motion = useAnimationSettings()
 
   return (
-    <article className="border border-white/10 bg-black p-4 md:p-5">
+    <article className="min-w-0 border border-white/10 bg-black p-4 md:p-5">
       <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
         12-Month Trend
       </p>
       <p className="mt-1 font-heading text-base font-semibold text-white">
         Home Value vs Typical Rent
       </p>
-      <div className="mt-5 h-72 w-full">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="mt-4 h-60 min-w-0 w-full sm:mt-5 sm:h-72">
+        <ResponsiveContainer
+          width="100%"
+          height="100%"
+          initialDimension={RESPONSIVE_CHART_INITIAL_DIMENSION}
+        >
           <LineChart data={data}>
             <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
             <XAxis
@@ -114,15 +119,19 @@ export const MarketPressureChart = ({ data }: PressureChartProps) => {
   const motion = useAnimationSettings()
 
   return (
-    <article className="border border-white/10 bg-black p-4 md:p-5">
+    <article className="min-w-0 border border-white/10 bg-black p-4 md:p-5">
       <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
         Market Pressure
       </p>
       <p className="mt-1 font-heading text-base font-semibold text-white">
         Affordability Index vs Vacancy Rate
       </p>
-      <div className="mt-5 h-72 w-full">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="mt-4 h-60 min-w-0 w-full sm:mt-5 sm:h-72">
+        <ResponsiveContainer
+          width="100%"
+          height="100%"
+          initialDimension={RESPONSIVE_CHART_INITIAL_DIMENSION}
+        >
           <LineChart data={data}>
             <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
             <XAxis

@@ -47,7 +47,6 @@ const fallbackMarketById = (marketId: string) =>
   mockMarkets.find((market) => market.id === marketId)
 
 const SAVED_MARKETS_KEY = 'propsight.watchlist'
-const USER_HEADER = { 'X-PropSight-User': 'demo-user' }
 
 const withMockFallback = async <ResponseBody>(
   request: () => Promise<ResponseBody>,
@@ -135,10 +134,7 @@ export const marketsApi = {
 
   getSavedMarkets: () =>
     withMockFallback(
-      () =>
-        apiRequest<SavedMarketsResponse>('/saved-markets', {
-          headers: USER_HEADER,
-        }),
+      () => apiRequest<SavedMarketsResponse>('/saved-markets'),
       () => {
         const savedMarketIds = readLocalSavedMarketIds()
 
@@ -157,7 +153,6 @@ export const marketsApi = {
       () =>
         apiRequest<SavedMarketsResponse>('/saved-markets', {
           method: 'POST',
-          headers: USER_HEADER,
           body: JSON.stringify({ marketId }),
         }),
       () => {
@@ -180,7 +175,6 @@ export const marketsApi = {
           `/saved-markets/${encodeURIComponent(marketId)}`,
           {
             method: 'DELETE',
-            headers: USER_HEADER,
           },
         ),
       () => {

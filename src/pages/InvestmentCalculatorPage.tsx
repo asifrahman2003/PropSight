@@ -116,17 +116,20 @@ export const InvestmentCalculatorPage = () => {
         description="Enter property assumptions to estimate cash flow, cap rate, gross rent multiplier, and cash-on-cash return."
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* ── Inputs ── */}
-        <div className="border border-white/10">
+        <div className="min-w-0 border border-white/10">
           {/* Derived summary row */}
-          <div className="grid grid-cols-3 border-b border-white/10 bg-zinc-950 text-xs">
+          <div className="grid grid-cols-2 border-b border-white/10 bg-zinc-950 text-xs sm:grid-cols-3">
             {[
               ['Purchase Price', currency(inputs.purchasePrice)],
               ['Down Payment', currency(downPaymentAmount)],
               ['Loan Amount', currency(loanAmount)],
             ].map(([label, val]) => (
-              <div key={label} className="border-r border-white/10 px-4 py-3 last:border-r-0">
+              <div
+                key={label}
+                className="border-r border-b border-white/10 px-3 py-3 last:col-span-2 last:border-b-0 last:border-r-0 sm:border-b-0 sm:px-4 sm:last:col-span-1"
+              >
                 <p className="text-zinc-600">{label}</p>
                 <p className="mt-0.5 font-mono font-medium text-zinc-300">{val}</p>
               </div>
@@ -168,11 +171,11 @@ export const InvestmentCalculatorPage = () => {
         </div>
 
         {/* ── Results ── */}
-        <div className="flex flex-col gap-4">
+        <div className="min-w-0 flex flex-col gap-4">
           {/* Cash flow status bar */}
           <div
             className={[
-              'border px-5 py-4',
+                'border px-4 py-4 sm:px-5',
               isPositive
                 ? 'border-emerald-500/20 bg-emerald-950/20'
                 : 'border-red-500/20 bg-red-950/15',
@@ -183,7 +186,7 @@ export const InvestmentCalculatorPage = () => {
             </p>
             <p
               className={[
-                'mt-1 font-heading text-4xl font-semibold tracking-tight',
+                'mt-1 break-words font-heading text-3xl font-semibold tracking-tight sm:text-4xl',
                 isPositive ? 'text-emerald-400' : 'text-red-400',
               ].join(' ')}
             >
@@ -195,7 +198,7 @@ export const InvestmentCalculatorPage = () => {
           </div>
 
           {/* Metric grid */}
-          <div className="grid grid-cols-2 gap-px bg-white/8">
+          <div className="grid gap-px bg-white/8 sm:grid-cols-2">
             {resultCards.slice(1).map(({ key, label, note, format }) => (
               <div key={key} className="bg-black px-4 py-4">
                 <p className="text-xs uppercase tracking-wide text-zinc-600">{label}</p>

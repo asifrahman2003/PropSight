@@ -12,6 +12,17 @@ os.environ["PROPSIGHT_DB_PATH"] = str(Path(TEST_DB_DIR.name) / "propsight-test.d
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import create_app  # noqa: E402
+from database import (  # noqa: E402
+    fetch_market,
+    insert_catalog_markets,
+    promote_census_observations,
+    promote_hud_observations,
+    promote_zillow_observations,
+    upsert_source_observations,
+)
+from ingestion.census import build_acs_place_observations  # noqa: E402
+from ingestion.hud import build_hud_fmr_observations  # noqa: E402
+from ingestion.models import SourceObservation  # noqa: E402
 
 
 class PropSightApiTestCase(unittest.TestCase):
@@ -23,6 +34,112 @@ class PropSightApiTestCase(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         TEST_DB_DIR.cleanup()
+
+    def register_user(self, email: str) -> dict[str, object]:
+        response = self.client.post(
+            "/auth/register",
+            json={
+                "name": "Test Investor",
+                "email": email,
+                "password": "secure-pass-123",
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        return response.get_json()
+
+    def test_api_index_identifies_the_backend(self) -> None:
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["service"], "propsight-api")
+        self.assertEqual(payload["health"], "/health")
+        self.assertIn("/auth/login", payload["endpoints"])
+
+    def test_data_sources_reports_catalog_status(self) -> None:
+        response = self.client.get("/data-sources")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["catalog"]["markets"], 4)
+        self.assertIn("sourceObservations", payload["catalog"])
+        self.assertIsInstance(payload["sources"], list)
+
+    def test_auth_register_me_and_logout(self) -> None:
+        payload = self.register_user("auth-flow@example.com")
+        token = payload["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        self.assertEqual(payload["user"]["email"], "auth-flow@example.com")
+        self.assertNotIn("password_hash", payload["user"])
+
+        me_response = self.client.get("/auth/me", headers=headers)
+        self.assertEqual(me_response.status_code, 200)
+        self.assertEqual(me_response.get_json()["user"]["name"], "Test Investor")
+
+        logout_response = self.client.post("/auth/logout", headers=headers)
+        self.assertEqual(logout_response.status_code, 200)
+
+        expired_response = self.client.get("/auth/me", headers=headers)
+        self.assertEqual(expired_response.status_code, 401)
+
+    def test_auth_login_and_duplicate_registration(self) -> None:
+        self.register_user("login-flow@example.com")
+
+        duplicate_response = self.client.post(
+            "/auth/register",
+            json={
+                "name": "Duplicate User",
+                "email": "LOGIN-FLOW@example.com",
+                "password": "secure-pass-123",
+            },
+        )
+        self.assertEqual(duplicate_response.status_code, 409)
+
+        login_response = self.client.post(
+            "/auth/login",
+            json={
+                "email": "login-flow@example.com",
+                "password": "secure-pass-123",
+            },
+        )
+        self.assertEqual(login_response.status_code, 200)
+        self.assertTrue(login_response.get_json()["token"])
+
+    def test_auth_rejects_invalid_registration(self) -> None:
+        response = self.client.post(
+            "/auth/register",
+            json={"name": "A", "email": "invalid", "password": "short"},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.get_json())
+
+    def test_census_observations_promote_population_and_housing_pressure(self) -> None:
+        observations = build_acs_place_observations(
+            {
+                "name": "Phoenix city, Arizona",
+                "stateFips": "04",
+                "placeFips": "55000",
+                "year": 2024,
+                "population": 1700000,
+                "medianHouseholdIncome": 60000,
+                "medianGrossRent": 1500,
+                "totalHousingUnits": 1000,
+                "occupiedHousingUnits": 900,
+                "ownerOccupiedUnits": 500,
+                "renterOccupiedUnits": 400,
+            }
+        )
+        upsert_source_observations(observations)
+
+        result = promote_census_observations()
+        market = fetch_market("phoenix-az")
+
+        self.assertIn("phoenix-az", result["marketIds"])
+        self.assertEqual(market["population"], 1700000)
+        self.assertEqual(market["metrics"]["vacancyRate"], 10)
+        self.assertEqual(market["metrics"]["affordabilityIndex"], 100)
 
     def test_markets_returns_search_metadata(self) -> None:
         response = self.client.get("/markets?q=pho&limit=2")
@@ -77,8 +194,40 @@ class PropSightApiTestCase(unittest.TestCase):
         self.assertEqual(len(payload["projection"]), 3)
         self.assertEqual(payload["projection"][0]["month"], "May 2026")
 
+    def test_hud_observations_promote_two_bedroom_rent_benchmark(self) -> None:
+        observations = []
+
+        for year, rent in [(2025, 1800), (2026, 1890)]:
+            observations.extend(
+                build_hud_fmr_observations(
+                    {
+                        "data": {
+                            "basicdata": {
+                                "state_code": "AZ",
+                                "fmr_0": rent - 350,
+                                "fmr_1": rent - 175,
+                                "fmr_2": rent,
+                                "fmr_3": rent + 450,
+                                "fmr_4": rent + 700,
+                            }
+                        }
+                    },
+                    "85003",
+                    year,
+                )
+            )
+
+        upsert_source_observations(observations)
+        result = promote_hud_observations()
+        market = fetch_market("phoenix-az")
+
+        self.assertIn("phoenix-az", result["marketIds"])
+        self.assertEqual(market["metrics"]["typicalRent"], 1890)
+        self.assertEqual(market["metrics"]["rentGrowthYoY"], 5)
+
     def test_saved_markets_flow(self) -> None:
-        headers = {"X-PropSight-User": "test-user"}
+        token = self.register_user("watchlist@example.com")["token"]
+        headers = {"Authorization": f"Bearer {token}"}
 
         empty_response = self.client.get("/saved-markets", headers=headers)
         self.assertEqual(empty_response.status_code, 200)
@@ -102,6 +251,88 @@ class PropSightApiTestCase(unittest.TestCase):
         )
         self.assertEqual(delete_response.status_code, 200)
         self.assertEqual(delete_response.get_json()["savedMarketIds"], [])
+
+    def test_saved_markets_requires_authentication(self) -> None:
+        response = self.client.get("/saved-markets")
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "Authentication required.")
+
+    def test_zillow_observations_promote_into_market_metrics(self) -> None:
+        observations = [
+            SourceObservation(
+                source="zillow",
+                metric=metric,
+                region_id="102001",
+                region_name="Phoenix",
+                region_type="city",
+                state="AZ",
+                date=date,
+                value=value,
+            )
+            for metric, date, value in [
+                ("zhvi", "2025-01-31", 400000),
+                ("zhvi", "2026-01-31", 440000),
+                ("zori", "2025-01-31", 2000),
+                ("zori", "2026-01-31", 2100),
+            ]
+        ]
+        upsert_source_observations(observations)
+
+        result = promote_zillow_observations()
+        market = fetch_market("phoenix-az")
+
+        self.assertIn("phoenix-az", result["marketIds"])
+        self.assertEqual(result["marketsPromoted"], 1)
+        self.assertIsNotNone(market)
+        self.assertEqual(market["metrics"]["typicalHomeValue"], 440000)
+        self.assertEqual(market["metrics"]["typicalRent"], 2100)
+        self.assertEqual(market["metrics"]["homeGrowthYoY"], 10)
+        self.assertEqual(market["metrics"]["rentGrowthYoY"], 5)
+        self.assertEqual(market["metrics"]["rentToPriceRatio"], 5.73)
+        self.assertEqual(market["trend"][-1]["month"], "Jan 2026")
+
+    def test_y_catalog_market_marks_unavailable_enrichment(self) -> None:
+        inserted = insert_catalog_markets(
+            [
+                {
+                    "id": "example-ca",
+                    "city": "Example",
+                    "state": "CA",
+                    "metro": "Example Metro",
+                    "county": "Example County",
+                    "population": 100000,
+                    "overview": "Source-backed catalog fixture.",
+                    "geo": {
+                        "center": {"latitude": 34.0, "longitude": -118.0},
+                        "bounds": {
+                            "north": 34.2, "south": 33.8,
+                            "east": -117.8, "west": -118.2,
+                        },
+                    },
+                    "metrics": {
+                        "typicalHomeValue": 500000,
+                        "typicalRent": 2200,
+                        "homeGrowthYoY": 2.0,
+                        "rentGrowthYoY": 3.0,
+                        "rentToPriceRatio": 5.28,
+                    },
+                    "trend": [
+                        {"month": "Jan 2026", "homeValue": 500000, "rent": 2200}
+                    ],
+                }
+            ]
+        )
+        market = fetch_market("example-ca")
+
+        self.assertEqual(inserted, ["example-ca"])
+        self.assertFalse(market["dataCoverage"]["vacancyRate"])
+        self.assertFalse(market["dataCoverage"]["affordabilityIndex"])
+
+        response = self.client.get("/insights?marketId=example-ca")
+        labels = [item["label"] for item in response.get_json()["insights"]]
+        self.assertNotIn("Lower vacancy pressure", labels)
+        self.assertNotIn("Higher affordability pressure", labels)
 
 
 if __name__ == "__main__":

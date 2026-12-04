@@ -65,7 +65,7 @@ export const MethodologyPage = () => {
 
       <section className="grid border-t border-l border-white/10 md:grid-cols-2">
         {methodologySections.map(({ title, icon: Icon, body, bullets }) => (
-          <article key={title} className="border-r border-b border-white/10 bg-black p-6">
+          <article key={title} className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
             <Icon className="h-5 w-5 text-zinc-500" />
             <h2 className="mt-5 font-heading text-2xl font-semibold text-white">
               {title}
@@ -85,7 +85,7 @@ export const MethodologyPage = () => {
         ))}
       </section>
 
-      <section className="border border-white/10 bg-black p-6">
+      <section className="border border-white/10 bg-black p-5 sm:p-6">
         <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
           Interpretation Rule
         </p>

@@ -62,7 +62,7 @@ export const ExploreMarketsPage = () => {
         description="Search by city, metro, county, or ZIP code and drill into trends, affordability pressure, and investment potential."
       />
 
-      <div className="border border-white/10 bg-black p-4 md:p-5">
+      <div className="border border-white/10 bg-black p-3 sm:p-4 md:p-5">
         <MarketSearch query={query} onQueryChange={setQuery} />
       </div>
 
@@ -83,7 +83,7 @@ export const ExploreMarketsPage = () => {
       {!loading && !error ? (
         <div className="grid border-t border-l border-white/10 md:grid-cols-2">
           {markets.map((market) => (
-            <div key={market.id} className="border-r border-b border-white/10 p-4">
+            <div key={market.id} className="border-r border-b border-white/10 p-2.5 sm:p-4">
               <MarketCard
                 market={market}
                 saved={isSaved(market.id)}
@@ -95,7 +95,7 @@ export const ExploreMarketsPage = () => {
       ) : null}
 
       {!loading && !error && markets.length === 0 ? (
-        <div className="rounded-[8px] border border-dashed border-white/20 bg-black p-10 text-center text-sm text-zinc-400">
+        <div className="rounded-[8px] border border-dashed border-white/20 bg-black p-6 text-center text-sm text-zinc-400 sm:p-10">
           No markets matched your search. Try a nearby metro or county.
         </div>
       ) : null}

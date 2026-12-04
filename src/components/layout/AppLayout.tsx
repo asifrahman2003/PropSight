@@ -30,7 +30,7 @@ export const AppLayout = () => {
   return (
     <div className="grid-shell min-h-screen bg-black text-zinc-100">
       <Navbar onOpenCommandPalette={openCommandPalette} />
-      <main className="mx-auto min-h-[calc(100vh-129px)] w-full max-w-[1232px] border-x border-white/10 px-4 pb-14 pt-8 md:px-12 md:pt-10">
+      <main className="mx-auto min-h-[calc(100vh-65px)] w-full min-w-0 max-w-[1232px] px-4 pb-28 pt-6 sm:border-x sm:border-white/10 sm:px-6 md:px-8 md:pt-8 lg:px-12 lg:pb-14 lg:pt-10">
         <Outlet />
       </main>
       <Footer />

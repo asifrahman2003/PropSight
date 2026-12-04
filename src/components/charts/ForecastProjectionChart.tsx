@@ -10,6 +10,7 @@ import {
 import { useAnimationSettings } from '../../context/animation'
 import type { ForecastPoint, TrendPoint } from '../../types/market'
 import { currency } from '../../utils/formatters'
+import { RESPONSIVE_CHART_INITIAL_DIMENSION } from './chartConfig'
 
 type ForecastProjectionChartProps = {
   actual: TrendPoint[]
@@ -61,7 +62,7 @@ export const ForecastProjectionChart = ({
   ]
 
   return (
-    <article className="border border-white/10 bg-black p-4 md:p-5">
+    <article className="min-w-0 border border-white/10 bg-black p-4 md:p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
@@ -76,8 +77,12 @@ export const ForecastProjectionChart = ({
         </p>
       </div>
 
-      <div className="mt-5 h-72 w-full">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="mt-4 h-60 min-w-0 w-full sm:mt-5 sm:h-72">
+        <ResponsiveContainer
+          width="100%"
+          height="100%"
+          initialDimension={RESPONSIVE_CHART_INITIAL_DIMENSION}
+        >
           <LineChart data={chartData}>
             <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
             <XAxis

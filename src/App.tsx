@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import { PageLoader } from './components/shared/PageLoader'
 import { AnimationProvider } from './context/AnimationProvider'
+import { AuthProvider } from './context/AuthProvider'
 import { WatchlistProvider } from './context/WatchlistContext'
 
 const LandingPage = lazy(() =>
@@ -65,6 +66,16 @@ const NotFoundPage = lazy(() =>
     default: module.NotFoundPage,
   })),
 )
+const LoginPage = lazy(() =>
+  import('./pages/AuthPage').then((module) => ({
+    default: module.LoginPage,
+  })),
+)
+const RegisterPage = lazy(() =>
+  import('./pages/AuthPage').then((module) => ({
+    default: module.RegisterPage,
+  })),
+)
 
 const withSuspense = (element: ReactNode) => (
   <Suspense fallback={<PageLoader />}>{element}</Suspense>
@@ -120,6 +131,14 @@ const router = createBrowserRouter([
         element: withSuspense(<TermsOfServicePage />),
       },
       {
+        path: 'login',
+        element: withSuspense(<LoginPage />),
+      },
+      {
+        path: 'register',
+        element: withSuspense(<RegisterPage />),
+      },
+      {
         path: '*',
         element: withSuspense(<NotFoundPage />),
       },
@@ -130,9 +149,11 @@ const router = createBrowserRouter([
 function App() {
   return (
     <AnimationProvider>
-      <WatchlistProvider>
-        <RouterProvider router={router} />
-      </WatchlistProvider>
+      <AuthProvider>
+        <WatchlistProvider>
+          <RouterProvider router={router} />
+        </WatchlistProvider>
+      </AuthProvider>
     </AnimationProvider>
   )
 }

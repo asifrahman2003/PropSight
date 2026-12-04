@@ -173,7 +173,7 @@ export const LandingPage = () => {
   return (
     <div className="pb-8">
       {/* Hero */}
-      <section className="relative min-h-[calc(100vh-180px)] border-b border-white/10 pb-10 pt-16 md:pt-24">
+      <section className="relative border-b border-white/10 pb-10 pt-10 sm:min-h-[calc(100vh-128px)] sm:pt-16 md:pt-24">
         <div ref={heroRef} className="max-w-3xl">
           {/* Eyebrow */}
           <p className="ha ha-eyebrow opacity-0 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-600">
@@ -181,11 +181,11 @@ export const LandingPage = () => {
           </p>
 
           {/* Headline — each word animates individually */}
-          <h1 className="mt-4 font-heading text-6xl font-semibold leading-[1.06] tracking-tight md:text-8xl">
+          <h1 className="mt-4 max-w-full font-heading text-[clamp(2.8rem,13.5vw,4rem)] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl md:text-8xl">
             {['Housing', 'Market'].map((word, i) => (
-              <span key={word} className="ha ha-word inline-block opacity-0">
+              <span key={word} className="ha ha-word block opacity-0 sm:inline-block">
                 {word}
-                {i === 0 ? '\u00a0' : ''}
+                {i === 0 ? <span className="hidden sm:inline">&nbsp;</span> : null}
               </span>
             ))}
             <br />
@@ -195,13 +195,13 @@ export const LandingPage = () => {
           </h1>
 
           {/* Subtitle */}
-          <p className="ha ha-sub mt-6 max-w-lg text-base leading-relaxed text-zinc-500 opacity-0 md:text-lg">
+          <p className="ha ha-sub mt-5 max-w-lg text-base leading-relaxed text-zinc-500 opacity-0 sm:mt-6 md:text-lg">
             Compare cities, track rent and price trends, and evaluate rental
             returns — all in one workspace.
           </p>
 
           {/* Search */}
-          <div className="ha ha-search mt-8 flex max-w-2xl flex-col gap-3 opacity-0 sm:flex-row">
+          <div className="ha ha-search mt-7 flex max-w-2xl flex-col gap-3 opacity-0 sm:mt-8 sm:flex-row">
             <div className="flex-1 border border-white/10 bg-zinc-950">
               <MarketSearch
                 query={query}
@@ -226,17 +226,17 @@ export const LandingPage = () => {
           ) : null}
 
           {/* Stat line */}
-          <div className="ha ha-badges mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-zinc-600 opacity-0">
+          <div className="ha ha-badges mt-7 grid gap-2 text-sm text-zinc-600 opacity-0 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:gap-x-6">
             <span className="inline-flex items-center gap-2">
               <Building2 className="h-3.5 w-3.5" />
               City, ZIP &amp; metro search
             </span>
-            <span className="h-3 w-px bg-white/10" />
+            <span className="hidden h-3 w-px bg-white/10 sm:block" />
             <span className="inline-flex items-center gap-2">
               <LineChart className="h-3.5 w-3.5" />
               Rent vs home value trends
             </span>
-            <span className="h-3 w-px bg-white/10" />
+            <span className="hidden h-3 w-px bg-white/10 sm:block" />
             <span className="inline-flex items-center gap-2">
               <Map className="h-3.5 w-3.5" />
               Interactive market map
@@ -249,9 +249,9 @@ export const LandingPage = () => {
             <LoadingState label="Loading featured markets..." />
           </div>
         ) : (
-          <div className="mt-14 grid border-t border-l border-white/10 md:grid-cols-3">
+          <div className="mt-10 grid border-t border-l border-white/10 sm:mt-14 md:grid-cols-3">
             {featuredMarkets.map((market) => (
-              <div key={market.id} className="border-r border-b border-white/10 p-4">
+              <div key={market.id} className="border-r border-b border-white/10 p-2.5 sm:p-4">
                 <MarketCard
                   market={market}
                   saved={isSaved(market.id)}
@@ -264,7 +264,7 @@ export const LandingPage = () => {
       </section>
 
       {/* Market Intelligence */}
-      <section className="space-y-6 border-b border-white/10 py-14">
+      <section className="space-y-6 border-b border-white/10 py-10 sm:py-14">
         <SectionHeading
           eyebrow="Market Intelligence"
           title="From city search to investment signal in one flow."
@@ -276,11 +276,11 @@ export const LandingPage = () => {
             <Link
               key={title}
               to={to}
-              className="group border-r border-b border-white/10 p-6 transition hover:bg-white/3"
+              className="group border-r border-b border-white/10 p-5 transition hover:bg-white/3 sm:p-6"
             >
               <p className="font-heading text-xl font-semibold text-white">{title}</p>
               <p className="mt-3 text-sm leading-relaxed text-zinc-500">{body}</p>
-              <span className="mt-8 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-zinc-400 transition group-hover:border-white/25 group-hover:text-white">
+              <span className="mt-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-zinc-400 transition group-hover:border-white/25 group-hover:text-white sm:mt-8">
                 <Icon className="h-4 w-4" />
               </span>
             </Link>
@@ -289,7 +289,7 @@ export const LandingPage = () => {
       </section>
 
       {/* What we track */}
-      <section className="border-b border-white/10 py-14">
+      <section className="border-b border-white/10 py-10 sm:py-14">
         <SectionHeading
           eyebrow="Data Coverage"
           title="Every metric you need to evaluate a market."
@@ -309,8 +309,8 @@ export const LandingPage = () => {
       </section>
 
       {/* CTA */}
-      <section className="py-14">
-        <div className="grid border border-white/10 p-8 md:grid-cols-[1fr_auto] md:items-center md:gap-8">
+      <section className="py-10 sm:py-14">
+        <div className="grid border border-white/10 p-5 sm:p-8 md:grid-cols-[1fr_auto] md:items-center md:gap-8">
           <div>
             <p className="font-heading text-2xl font-semibold text-white md:text-3xl">
               Ready to find your next market?
@@ -319,17 +319,17 @@ export const LandingPage = () => {
               Browse all available markets or jump straight into the map view.
             </p>
           </div>
-          <div className="mt-6 flex flex-wrap gap-3 md:mt-0">
+          <div className="mt-6 grid gap-3 sm:flex sm:flex-wrap md:mt-0">
             <Link
               to="/explore"
-              className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-zinc-200"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-zinc-200"
             >
               Browse Markets
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               to="/map"
-              className="inline-flex items-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/5"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-white/15 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/5"
             >
               <Map className="h-4 w-4" />
               Open Map

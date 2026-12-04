@@ -143,14 +143,14 @@ export const CompareMarketsPage = () => {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-7">
       <SectionHeading
         eyebrow="Market Comparison"
         title="Compare up to four markets"
         description="Line up yield, growth, affordability, and vacancy metrics to spot stronger rental and investment setups."
       />
 
-      <section className="border border-white/10 bg-black p-5">
+      <section className="border border-white/10 bg-black p-4 sm:p-5">
         <p className="mb-3 text-sm text-zinc-500">
           Select between 2 and 4 markets
         </p>
@@ -166,7 +166,7 @@ export const CompareMarketsPage = () => {
                 disabled={disabled}
                 onClick={() => toggleSelected(market.id)}
                 className={[
-                  'rounded-[6px] border px-3 py-1.5 text-sm font-medium transition',
+                  'min-h-11 rounded-[6px] border px-3 py-2 text-sm font-medium transition',
                   selected
                     ? 'border-white bg-white text-black'
                     : 'border-white/20 bg-white/5 text-zinc-300 hover:border-white/40 hover:text-white',
@@ -195,11 +195,11 @@ export const CompareMarketsPage = () => {
         <>
           <ComparisonBarChart markets={selectedMarkets} />
 
-          <section className="thin-scrollbar overflow-x-auto border border-white/10 bg-black p-2">
-            <table className="min-w-full text-left text-sm text-zinc-300">
+          <section className="thin-scrollbar max-w-full overflow-x-auto border border-white/10 bg-black">
+            <table className="min-w-[760px] text-left text-sm text-zinc-300">
               <thead>
                 <tr className="text-xs uppercase text-zinc-500">
-                  <th className="px-3 py-3">Market</th>
+                  <th className="sticky left-0 z-10 bg-black px-3 py-3">Market</th>
                   <th className="px-3 py-3">Home Value</th>
                   <th className="px-3 py-3">Typical Rent</th>
                   <th className="px-3 py-3">Home Growth</th>
@@ -211,7 +211,7 @@ export const CompareMarketsPage = () => {
               <tbody ref={tableBodyRef}>
                 {selectedMarkets.map((market) => (
                   <tr key={market.id} className="border-t border-white/10">
-                    <td className="px-3 py-3 font-semibold text-white">
+                    <td className="sticky left-0 z-10 bg-black px-3 py-3 font-semibold text-white">
                       {market.city}, {market.state}
                     </td>
                     <td className="px-3 py-3">
@@ -221,16 +221,36 @@ export const CompareMarketsPage = () => {
                       {currency(market.metrics.typicalRent)}
                     </td>
                     <td className="px-3 py-3">
-                      {percent(market.metrics.homeGrowthYoY)}
+                      <span
+                        className={
+                          market.metrics.homeGrowthYoY < 0
+                            ? 'text-rose-300'
+                            : 'text-emerald-300'
+                        }
+                      >
+                        {market.metrics.homeGrowthYoY > 0 ? '+' : ''}
+                        {percent(market.metrics.homeGrowthYoY)}
+                      </span>
                     </td>
                     <td className="px-3 py-3">
-                      {percent(market.metrics.rentGrowthYoY)}
+                      <span
+                        className={
+                          market.metrics.rentGrowthYoY < 0
+                            ? 'text-rose-300'
+                            : 'text-emerald-300'
+                        }
+                      >
+                        {market.metrics.rentGrowthYoY > 0 ? '+' : ''}
+                        {percent(market.metrics.rentGrowthYoY)}
+                      </span>
                     </td>
                     <td className="px-3 py-3">
                       {percent(market.metrics.rentToPriceRatio)}
                     </td>
                     <td className="px-3 py-3">
-                      {percent(market.metrics.vacancyRate)}
+                      {market.dataCoverage?.vacancyRate === false
+                        ? 'Not available'
+                        : percent(market.metrics.vacancyRate)}
                     </td>
                   </tr>
                 ))}

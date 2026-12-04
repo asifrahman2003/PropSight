@@ -15,6 +15,7 @@ def parse_zillow_csv(
     metric: str,
     region_type: str = "market",
     limit_rows: int | None = None,
+    region_names: set[str] | None = None,
 ) -> tuple[list[SourceObservation], IngestionResult]:
     observations: list[SourceObservation] = []
     regions: set[str] = set()
@@ -48,6 +49,16 @@ def parse_zillow_csv(
             if not region_name:
                 notes.append(f"Skipped row {row_index + 1}: missing region name.")
                 continue
+
+            if region_names:
+                normalized_name = region_name.strip().lower()
+                normalized_region = f"{normalized_name}:{state.strip().lower()}"
+
+                if (
+                    normalized_name not in region_names
+                    and normalized_region not in region_names
+                ):
+                    continue
 
             if not region_id:
                 region_id = f"{row_region_type}:{state}:{region_name}".lower()

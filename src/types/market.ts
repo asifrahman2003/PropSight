@@ -30,6 +30,10 @@ export type MarketData = {
   geo: MarketGeo
   metrics: MarketMetrics
   trend: TrendPoint[]
+  dataCoverage?: {
+    vacancyRate: boolean
+    affordabilityIndex: boolean
+  }
   search?: MarketSearchMatch
 }
 

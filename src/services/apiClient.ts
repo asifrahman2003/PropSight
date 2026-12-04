@@ -1,4 +1,9 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
+const API_BASE_URL = configuredApiBaseUrl || (import.meta.env.DEV ? '/api' : '')
+const AUTH_TOKEN_KEY = 'propsight.auth-token'
+const API_UNAVAILABLE_MESSAGE =
+  'The PropSight API is unavailable. Start it with `npm run dev:api` and retry.'
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504])
 
 export const hasApiBaseUrl = Boolean(API_BASE_URL)
 
@@ -12,6 +17,20 @@ export class ApiError extends Error {
   }
 }
 
+export const getStoredAuthToken = () => {
+  if (typeof window === 'undefined') return null
+
+  return window.localStorage.getItem(AUTH_TOKEN_KEY)
+}
+
+export const storeAuthToken = (token: string) => {
+  window.localStorage.setItem(AUTH_TOKEN_KEY, token)
+}
+
+export const clearStoredAuthToken = () => {
+  window.localStorage.removeItem(AUTH_TOKEN_KEY)
+}
+
 export const apiRequest = async <ResponseBody>(
   path: string,
   init?: RequestInit,
@@ -20,19 +39,42 @@ export const apiRequest = async <ResponseBody>(
     throw new ApiError(0, 'VITE_API_BASE_URL is not configured')
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...init?.headers,
-    },
-    ...init,
-  })
+  const headers = new Headers(init?.headers)
+  const authToken = getStoredAuthToken()
+
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  if (authToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${authToken}`)
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+    })
+  } catch {
+    throw new ApiError(0, API_UNAVAILABLE_MESSAGE)
+  }
 
   if (!response.ok) {
-    const errorMessage = await response.text()
+    const errorPayload = await response
+      .json()
+      .catch(() => null) as { error?: string } | null
+
+    // The Vite dev proxy answers with a plain-text 502/503/504 when Flask is
+    // not running, so treat a gateway error without a JSON body as "API down".
+    if (!errorPayload && GATEWAY_ERROR_STATUSES.has(response.status)) {
+      throw new ApiError(response.status, API_UNAVAILABLE_MESSAGE)
+    }
+
     throw new ApiError(
       response.status,
-      errorMessage || `Request failed: ${path}`,
+      errorPayload?.error || `Request failed: ${path}`,
     )
   }
 

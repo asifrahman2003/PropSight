@@ -20,7 +20,7 @@ export const MarketCard = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35 }}
-      className="group relative overflow-hidden rounded-[8px] border border-white/10 bg-black p-5 transition hover:border-white/25"
+      className="group relative overflow-hidden rounded-[8px] border border-white/10 bg-black p-4 transition hover:border-white/25 sm:p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -37,7 +37,7 @@ export const MarketCard = ({
         <button
           type="button"
           onClick={() => onToggleSaved?.(market.id)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-[6px] border border-white/12 bg-white/5 text-zinc-400 transition hover:border-white/25 hover:text-white"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] border border-white/12 bg-white/5 text-zinc-400 transition hover:border-white/25 hover:text-white"
           aria-label={saved ? 'Remove from saved markets' : 'Save market'}
         >
           {saved ? (
@@ -49,25 +49,25 @@ export const MarketCard = ({
       </div>
 
       <div className="mt-5 grid grid-cols-2 border-t border-l border-white/10 text-sm">
-        <div className="border-r border-b border-white/10 p-3">
+        <div className="min-w-0 border-r border-b border-white/10 p-2.5 sm:p-3">
           <p className="text-xs uppercase text-zinc-500">Home Value</p>
-          <p className="mt-1 font-semibold text-white">
+          <p className="mt-1 truncate font-semibold text-white">
             {currency(market.metrics.typicalHomeValue)}
           </p>
         </div>
-        <div className="border-r border-b border-white/10 p-3">
+        <div className="min-w-0 border-r border-b border-white/10 p-2.5 sm:p-3">
           <p className="text-xs uppercase text-zinc-500">Typical Rent</p>
-          <p className="mt-1 font-semibold text-white">
+          <p className="mt-1 truncate font-semibold text-white">
             {currency(market.metrics.typicalRent)}
           </p>
         </div>
-        <div className="border-r border-b border-white/10 p-3">
+        <div className="min-w-0 border-r border-b border-white/10 p-2.5 sm:p-3">
           <p className="text-xs uppercase text-zinc-500">Home Growth</p>
           <p className="mt-1 font-semibold text-emerald-300">
             {percent(market.metrics.homeGrowthYoY)}
           </p>
         </div>
-        <div className="border-r border-b border-white/10 p-3">
+        <div className="min-w-0 border-r border-b border-white/10 p-2.5 sm:p-3">
           <p className="text-xs uppercase text-zinc-500">Rent/Price</p>
           <p className="mt-1 font-semibold text-amber-300">
             {percent(market.metrics.rentToPriceRatio)}
@@ -77,7 +77,7 @@ export const MarketCard = ({
 
       <Link
         to={`/market/${market.id}`}
-        className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-zinc-300 transition group-hover:text-white"
+        className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-zinc-300 transition group-hover:text-white"
       >
         View market dashboard
         <ArrowUpRight className="h-4 w-4" />

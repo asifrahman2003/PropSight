@@ -189,11 +189,11 @@ export const MarketCommandPalette = ({
           onClose()
         }
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 px-4 pt-20 opacity-0 backdrop-blur-md md:pt-28"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 opacity-0 backdrop-blur-md sm:px-4 sm:pt-20 md:pt-28"
     >
       <div
         ref={panelRef}
-        className="w-full max-w-2xl overflow-hidden border border-white/15 bg-[#050505] text-white opacity-0 shadow-[0_28px_120px_rgba(0,0,0,0.72)]"
+        className="flex h-[100dvh] w-full max-w-2xl flex-col overflow-hidden bg-[#050505] text-white opacity-0 shadow-[0_28px_120px_rgba(0,0,0,0.72)] sm:h-auto sm:max-h-[calc(100dvh-7rem)] sm:border sm:border-white/15"
       >
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
@@ -203,7 +203,7 @@ export const MarketCommandPalette = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border border-white/10 text-zinc-500 transition hover:border-white/25 hover:text-white"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[6px] border border-white/10 text-zinc-500 transition hover:border-white/25 hover:text-white sm:h-8 sm:w-8"
             aria-label="Close market command search"
           >
             <X className="h-4 w-4" />
@@ -222,11 +222,11 @@ export const MarketCommandPalette = ({
               setMetadata(null)
             }}
             placeholder="Search Phoenix, Tucson, Dallas, Atlanta..."
-            className="h-16 w-full bg-black pl-14 pr-5 font-heading text-xl font-semibold text-white outline-none placeholder:text-zinc-700"
+            className="h-16 w-full bg-black pl-14 pr-5 font-heading text-base font-semibold text-white outline-none placeholder:text-zinc-700 sm:text-xl"
           />
         </label>
 
-        <div ref={resultsRef} className="max-h-[52vh] overflow-y-auto">
+        <div ref={resultsRef} className="min-h-0 flex-1 overflow-y-auto sm:max-h-[52vh]">
           {!loading && !error && metadata ? (
             <div className="palette-row border-b border-white/10 px-5 py-3 text-xs text-zinc-500">
               <div className="flex flex-wrap items-center gap-2">
@@ -281,13 +281,13 @@ export const MarketCommandPalette = ({
                   key={market.id}
                   type="button"
                   onClick={() => openMarket(market.id)}
-                  className="palette-row group flex w-full items-center justify-between gap-4 border-b border-white/10 px-5 py-4 text-left transition hover:bg-white/5"
+                  className="palette-row group flex w-full items-center justify-between gap-3 border-b border-white/10 px-4 py-4 text-left transition hover:bg-white/5 sm:gap-4 sm:px-5"
                 >
                   <div>
-                    <p className="font-heading text-lg font-semibold text-white">
+                    <p className="font-heading text-base font-semibold text-white sm:text-lg">
                       {market.city}, {market.state}
                     </p>
-                    <p className="mt-1 text-sm text-zinc-500">
+                    <p className="mt-1 text-xs text-zinc-500 sm:text-sm">
                       {market.metro} · {market.county}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-500">
@@ -316,9 +316,9 @@ export const MarketCommandPalette = ({
             : null}
         </div>
 
-        <div className="flex items-center justify-between border-t border-white/10 px-4 py-3 text-xs text-zinc-600">
-          <span>Press Escape to close</span>
-          <span>Enter a city, metro, county, or ZIP</span>
+        <div className="mobile-safe-bottom flex items-center justify-between border-t border-white/10 px-4 py-3 text-xs text-zinc-600">
+          <span className="hidden sm:inline">Press Escape to close</span>
+          <span>Search by city, metro, county, or ZIP</span>
         </div>
       </div>
     </div>

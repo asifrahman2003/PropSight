@@ -59,10 +59,10 @@ export const MarketMapPage = () => {
       <SectionHeading
         eyebrow="Market Map"
         title="Pan, zoom, and inspect live market markers"
-        description="Leaflet now renders the market geo layer from the same `/markets` contract the Flask backend serves."
+        description="Explore yield, rent growth, vacancy, and affordability signals across U.S. housing markets."
       />
 
-      <section className="grid gap-4 lg:grid-cols-[1fr_360px]">
+      <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         {loading ? <LoadingState label="Loading map layer..." /> : null}
 
         {error ? (
@@ -73,11 +73,42 @@ export const MarketMapPage = () => {
         ) : null}
 
         {!loading && !error ? (
-          <LeafletMarketMap markets={markets} metricLayer={metricLayer} />
+          <>
+            <div className="min-w-0 space-y-3 lg:hidden">
+              <div className="thin-scrollbar flex gap-2 overflow-x-auto pb-1">
+                {mapMetricLayerOptions.map((layer) => {
+                  const selected = layer.key === metricLayer
+
+                  return (
+                    <button
+                      key={layer.key}
+                      type="button"
+                      onClick={() => setMetricLayer(layer.key)}
+                      className={[
+                        'min-h-11 shrink-0 rounded-[6px] border px-3 text-left text-xs transition',
+                        selected
+                          ? 'border-white bg-white text-black'
+                          : 'border-white/10 bg-black text-zinc-400',
+                      ].join(' ')}
+                    >
+                      <span className="font-semibold">{layer.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="text-xs leading-relaxed text-zinc-500">
+                <span className="font-semibold text-zinc-300">
+                  {mapMetricLayers[metricLayer].label}:
+                </span>{' '}
+                {mapMetricLayers[metricLayer].description}
+              </p>
+            </div>
+            <LeafletMarketMap markets={markets} metricLayer={metricLayer} />
+          </>
         ) : null}
 
-        <aside className="border border-white/10 bg-black">
-          <div className="border-b border-white/10 p-4">
+        <aside className="min-w-0 border border-white/10 bg-black">
+          <div className="hidden border-b border-white/10 p-4 lg:block">
             <p className="font-heading text-lg font-semibold text-white">
               Market Layers
             </p>
@@ -87,7 +118,7 @@ export const MarketMapPage = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 border-b border-white/10 p-4">
+          <div className="hidden grid-cols-2 gap-2 border-b border-white/10 p-4 lg:grid">
             {mapMetricLayerOptions.map((layer) => {
               const selected = layer.key === metricLayer
 
@@ -110,7 +141,7 @@ export const MarketMapPage = () => {
             })}
           </div>
 
-          <div className="border-b border-white/10 p-4">
+          <div className="hidden border-b border-white/10 p-4 lg:block">
             <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
               Active Layer
             </p>
@@ -123,6 +154,11 @@ export const MarketMapPage = () => {
           </div>
 
           <div className="divide-y divide-white/10">
+            <div className="border-b border-white/10 p-4 lg:hidden">
+              <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
+                Tracked Markets
+              </p>
+            </div>
             {markets.map((market) => (
               <Link
                 key={market.id}

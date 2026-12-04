@@ -110,6 +110,8 @@ export const MarketDetailsPage = () => {
   }
 
   const saved = isSaved(market.id)
+  const hasAffordability = market.dataCoverage?.affordabilityIndex !== false
+  const hasVacancy = market.dataCoverage?.vacancyRate !== false
 
   return (
     <div className="space-y-7">
@@ -117,9 +119,9 @@ export const MarketDetailsPage = () => {
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.42 }}
-        className="border border-white/10 bg-black p-5 md:p-7"
+        className="border border-white/10 bg-black p-4 sm:p-5 md:p-7"
       >
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col items-stretch justify-between gap-4 sm:flex-row sm:flex-wrap sm:items-center">
           <div>
             <p className="text-xs uppercase text-zinc-500">
               Market Dashboard
@@ -135,7 +137,7 @@ export const MarketDetailsPage = () => {
           <button
             type="button"
             onClick={() => toggleSavedMarket(market.id)}
-            className="inline-flex h-11 items-center gap-2 rounded-[6px] border border-white/15 bg-white/5 px-4 text-sm font-semibold text-zinc-100 transition hover:border-white/30 hover:bg-white hover:text-black"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-[6px] border border-white/15 bg-white/5 px-4 text-sm font-semibold text-zinc-100 transition hover:border-white/30 hover:bg-white hover:text-black"
           >
             {saved ? (
               <BookmarkCheck className="h-4 w-4" />
@@ -181,17 +183,17 @@ export const MarketDetailsPage = () => {
         />
         <MetricCard
           label="Affordability Index"
-          value={market.metrics.affordabilityIndex.toFixed(1)}
-          animatedValue={market.metrics.affordabilityIndex}
-          formatAnimatedValue={decimalValue}
-          trend="Lower means higher affordability pressure"
+          value={hasAffordability ? market.metrics.affordabilityIndex.toFixed(1) : 'Not available'}
+          animatedValue={hasAffordability ? market.metrics.affordabilityIndex : undefined}
+          formatAnimatedValue={hasAffordability ? decimalValue : undefined}
+          trend={hasAffordability ? 'Lower means higher affordability pressure' : 'Pending Census ACS enrichment'}
         />
         <MetricCard
           label="Vacancy Rate"
-          value={percent(market.metrics.vacancyRate)}
-          animatedValue={market.metrics.vacancyRate}
-          formatAnimatedValue={percent}
-          trend="Lower can indicate stronger demand"
+          value={hasVacancy ? percent(market.metrics.vacancyRate) : 'Not available'}
+          animatedValue={hasVacancy ? market.metrics.vacancyRate : undefined}
+          formatAnimatedValue={hasVacancy ? percent : undefined}
+          trend={hasVacancy ? 'Lower can indicate stronger demand' : 'Pending Census ACS enrichment'}
         />
         <MetricCard
           label="Population"
@@ -204,7 +206,23 @@ export const MarketDetailsPage = () => {
 
       <section className="grid gap-4 xl:grid-cols-2">
         <MarketTrendChart data={market.trend} />
-        <MarketPressureChart data={market.trend} />
+        {hasAffordability && hasVacancy ? (
+          <MarketPressureChart data={market.trend} />
+        ) : (
+          <article className="flex min-h-72 items-center justify-center border border-white/10 bg-black p-6 text-center">
+            <div className="max-w-sm">
+              <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
+                Market Pressure
+              </p>
+              <p className="mt-3 font-heading text-lg font-semibold text-white">
+                Census enrichment pending
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-500">
+                Vacancy and affordability are intentionally withheld until a compatible ACS profile is loaded.
+              </p>
+            </div>
+          </article>
+        )}
       </section>
 
       {forecast ? (
@@ -215,7 +233,7 @@ export const MarketDetailsPage = () => {
             method={forecast.method}
           />
 
-          <article className="border border-white/10 bg-black p-5">
+          <article className="border border-white/10 bg-black p-4 sm:p-5">
             <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
               Projection Readout
             </p>
@@ -227,16 +245,16 @@ export const MarketDetailsPage = () => {
               {forecast.projection.map((point) => (
                 <div
                   key={point.month}
-                  className="grid grid-cols-[1fr_auto] gap-4 p-4 text-sm"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 p-3 text-sm sm:gap-4 sm:p-4"
                 >
                   <div>
                     <p className="font-semibold text-white">{point.month}</p>
                     <p className="mt-1 text-zinc-500">
-                      Rent {currency(point.rent)} / Vacancy{' '}
-                      {percent(point.vacancyRate)}
+                      Rent {currency(point.rent)}
+                      {hasVacancy ? ` / Vacancy ${percent(point.vacancyRate)}` : ''}
                     </p>
                   </div>
-                  <p className="font-mono text-amber-300">
+                    <p className="whitespace-nowrap font-mono text-xs text-amber-300 sm:text-sm">
                     {currency(point.homeValue)}
                   </p>
                 </div>
@@ -255,22 +273,22 @@ export const MarketDetailsPage = () => {
         </section>
       ) : null}
 
-      <section className="border border-white/10 bg-black p-5">
+      <section className="border border-white/10 bg-black p-4 sm:p-5">
         <SectionHeading
           eyebrow="Next"
           title="Continue analysis"
           description="Compare this market against other metros or run a property-level scenario in the calculator."
         />
-        <div className="mt-4 flex flex-wrap gap-3 text-sm">
+        <div className="mt-4 grid gap-3 text-sm sm:flex sm:flex-wrap">
           <Link
             to="/compare"
-            className="rounded-[6px] border border-white/20 bg-white px-4 py-2 font-semibold text-black"
+            className="inline-flex min-h-11 items-center justify-center rounded-[6px] border border-white/20 bg-white px-4 py-2 font-semibold text-black"
           >
             Compare markets
           </Link>
           <Link
             to="/calculator"
-            className="rounded-[6px] border border-white/20 bg-white/5 px-4 py-2 font-semibold text-zinc-100"
+            className="inline-flex min-h-11 items-center justify-center rounded-[6px] border border-white/20 bg-white/5 px-4 py-2 font-semibold text-zinc-100"
           >
             Open calculator
           </Link>

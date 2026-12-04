@@ -23,7 +23,7 @@ const terms = [
   },
   {
     title: 'Demo Software',
-    body: 'The current version includes development conveniences such as a demo user header and local SQLite persistence. Production use would require hardening.',
+    body: 'The current version uses lightweight bearer sessions and local SQLite persistence. Public production use would still require security review, operational monitoring, abuse protection, and account recovery workflows.',
   },
 ]
 
@@ -38,7 +38,7 @@ export const TermsOfServicePage = () => {
 
       <section className="grid border-t border-l border-white/10 md:grid-cols-2">
         {terms.map(({ title, body }) => (
-          <article key={title} className="border-r border-b border-white/10 bg-black p-6">
+          <article key={title} className="border-r border-b border-white/10 bg-black p-5 sm:p-6">
             <h2 className="font-heading text-2xl font-semibold text-white">
               {title}
             </h2>

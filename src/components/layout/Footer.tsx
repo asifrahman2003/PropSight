@@ -20,10 +20,10 @@ const legalLinks = [
 
 export const Footer = () => {
   return (
-    <footer className="border-t border-white/10 bg-black">
+    <footer className="border-t border-white/10 bg-black pb-20 lg:pb-0">
       <div className="mx-auto w-full max-w-308 border-x border-white/10">
-        <div className="grid gap-8 border-b border-white/10 px-4 py-10 md:grid-cols-4 md:px-6">
-          <div className="mb-8 md:mb-0">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-8 border-b border-white/10 px-4 py-8 sm:px-6 md:grid-cols-4 md:py-10">
+          <div className="col-span-2 md:col-span-1">
             <Link to="/" className="inline-flex items-center gap-2 text-white">
               <span className="h-0 w-0 border-b-18 border-l-10 border-r-10 border-b-white border-l-transparent border-r-transparent" />
               <span className="font-heading text-lg font-semibold">PropSight</span>
@@ -88,9 +88,9 @@ export const Footer = () => {
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-zinc-600 md:flex-row md:px-6">
+        <div className="flex flex-col items-start justify-between gap-2 px-4 py-4 text-xs leading-relaxed text-zinc-600 sm:px-6 md:flex-row md:items-center">
           <p>© {new Date().getFullYear()} PropSight. All rights reserved.</p>
-          <p>Data is for informational purposes only. Not financial advice.</p>
+          <p>Informational only. Not financial advice.</p>
         </div>
       </div>
     </footer>
