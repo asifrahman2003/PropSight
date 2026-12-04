@@ -440,6 +440,30 @@ class RefreshDataTestCase(unittest.TestCase):
         self.assertIn("network down", run["summary"]["error"])
 
 
+class ConcurrentInitializationTestCase(unittest.TestCase):
+    """The API and the refresh job may both set up the database at once."""
+
+    def setUp(self) -> None:
+        self.cleanup = use_fresh_database()
+
+        # Opening a connection creates the test's own Postgres schema; do that
+        # once up front so only the setup itself runs concurrently.
+        with database.database_connection():
+            pass
+
+    def tearDown(self) -> None:
+        self.cleanup()
+
+    def test_simultaneous_setup_does_not_fail(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for future in [pool.submit(database.initialize_database) for _ in range(4)]:
+                future.result()
+
+        self.assertEqual(database.count_source_observations("zillow"), 0)
+
+
 class RentBurdenMigrationTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.reset_database = use_fresh_database()

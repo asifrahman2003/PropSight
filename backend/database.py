@@ -270,8 +270,20 @@ def database_connection(pipeline: bool = False) -> Iterator[Connection]:
         connection.close()
 
 
+# Any constant shared by every PropSight process; see initialize_database.
+SCHEMA_LOCK_ID = 7_141_985_301
+
+
 def initialize_database() -> None:
     with database_connection() as connection:
+        if connection.dialect == "postgres":
+            # The API (on each deploy) and the scheduled refresh can start at
+            # the same moment. "CREATE ... IF NOT EXISTS" is not safe when two
+            # sessions run it at once, so take turns: the lock is held until
+            # this transaction commits, and the second process then finds
+            # everything already in place.
+            connection.execute("SELECT pg_advisory_xact_lock(?)", (SCHEMA_LOCK_ID,))
+
         connection.executescript(SCHEMA)
         migrated = rename_affordability_columns(connection)
         ensure_column(
