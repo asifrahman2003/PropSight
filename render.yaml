@@ -20,3 +20,7 @@ services:
         sync: false # the Vercel frontend URL, e.g. https://propsight.vercel.app
       - key: PROPSIGHT_TRUST_PROXY
         value: "1"
+      - key: ANTHROPIC_API_KEY
+        sync: false # a separate key for the deployed app (e.g. propsight-render)
+      - key: PROPSIGHT_AGENT_GLOBAL_DAILY_LIMIT
+        value: "50" # about $0.10/day at most; the Anthropic spend limit is the backstop

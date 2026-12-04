@@ -99,9 +99,7 @@ Frontend: `http://127.0.0.1:5173/`
 
 Backend: `http://127.0.0.1:5050/health`
 
-During local development, Vite proxies `/api` requests to Flask on port `5050`.
-Both `npm run dev` and `npm run dev:frontend:api` therefore use the same API
-configuration. If Vite selects a different frontend port, always open the URL
+During local development, Vite proxies `/api` requests to Flask on port `5050`. If Vite selects a different frontend port, always open the URL
 printed by the newest terminal process.
 
 ### Backend environment variables

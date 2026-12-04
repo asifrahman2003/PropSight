@@ -1,8 +1,11 @@
 const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
 const API_BASE_URL = configuredApiBaseUrl || (import.meta.env.DEV ? '/api' : '')
 const AUTH_TOKEN_KEY = 'propsight.auth-token'
-const API_UNAVAILABLE_MESSAGE =
-  'The PropSight API is unavailable. Start it with `npm run dev:api` and retry.'
+// Visitors see the production message; the free API server sleeps when idle
+// and takes about a minute to wake.
+const API_UNAVAILABLE_MESSAGE = import.meta.env.DEV
+  ? 'The PropSight API is unavailable. Start it with `npm run dev:all` and retry.'
+  : "PropSight's server is starting up or unavailable. Please try again in a minute."
 const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504])
 
 export const hasApiBaseUrl = Boolean(API_BASE_URL)

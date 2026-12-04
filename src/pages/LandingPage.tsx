@@ -40,19 +40,20 @@ const featureCards = [
   },
 ]
 
+// Only metrics PropSight actually shows.
 const trackedMetrics = [
-  'Median Home Value',
-  'Median Rent',
-  'YoY Price Growth',
-  'Price-to-Rent Ratio',
+  'Typical Home Value',
+  'Typical Rent',
+  'Home Value Growth',
+  'Rent Growth',
+  'Rent-to-Price Ratio',
   'Rent Burden',
-  'Market Pressure Score',
   'Rental Vacancy',
-  'Inventory Trend',
-  'Cap Rate Estimate',
+  'Property Tax Rate',
+  'Days to Pending',
+  'Listings With Price Cuts',
+  'Cap Rate',
   'Cash-on-Cash Return',
-  'GRM',
-  'Population Growth',
 ]
 
 export const LandingPage = () => {

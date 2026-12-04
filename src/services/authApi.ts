@@ -29,7 +29,9 @@ export type RegisterInput = LoginInput & {
 const requireApi = () => {
   if (!hasApiBaseUrl) {
     throw new Error(
-      'Account features require the Flask API. Run npm run dev:api and npm run dev:frontend:api.',
+      import.meta.env.DEV
+        ? 'Account features require the Flask API. Start it with npm run dev:all.'
+        : 'Sign-in is temporarily unavailable. Please try again shortly.',
     )
   }
 }

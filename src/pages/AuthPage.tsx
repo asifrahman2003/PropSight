@@ -105,8 +105,8 @@ const AuthPage = ({ mode }: AuthPageProps) => {
 
         {!hasApiBaseUrl ? (
           <div className="mt-5 border border-amber-400/20 bg-amber-950/15 p-4 text-sm leading-relaxed text-amber-100/80">
-            Start the Flask-backed frontend with `npm run dev:frontend:api` to use
-            account features. Guest watchlists continue to work locally.
+            Sign-in is temporarily unavailable. You can still save markets;
+            they're kept in this browser until you sign in.
           </div>
         ) : null}
 
