@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "PROPSIGHT_PORT=5050 backend/.venv/bin/python backend/app.py",
+    "dev:all": "node scripts/dev.mjs",
+    "dev:api": "PROPSIGHT_PORT=5050 PROPSIGHT_DEBUG=1 backend/.venv/bin/python backend/app.py",
     "dev:frontend:api": "vite",
     "seed:api": "backend/.venv/bin/python backend/seed_db.py",
     "ingest:api": "backend/.venv/bin/python backend/ingest_data.py",

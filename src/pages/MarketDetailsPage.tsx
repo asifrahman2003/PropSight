@@ -13,10 +13,18 @@ import { ErrorState, LoadingState } from '../components/shared/AsyncState'
 import { SectionHeading } from '../components/shared/SectionHeading'
 import { useWatchlist } from '../context/watchlist'
 import { marketsApi } from '../services/marketsApi'
-import type { Insight, MarketData, MarketForecast } from '../types/market'
+import type { Insight, MarketData, MarketForecast, TrendPoint } from '../types/market'
 import { compactNumber, currency, percent } from '../utils/formatters'
 
 const decimalValue = (value: number) => value.toFixed(1)
+
+// Vacancy and affordability are only known as a single current value today, and
+// the backend repeats that value for every month. A chart of that series is a
+// flat line that looks like real history, so only chart series that change.
+const hasSeriesHistory = (
+  trend: TrendPoint[],
+  key: 'affordability' | 'vacancyRate',
+) => new Set(trend.map((point) => point[key])).size > 1
 
 export const MarketDetailsPage = () => {
   const { id } = useParams()
@@ -112,6 +120,11 @@ export const MarketDetailsPage = () => {
   const saved = isSaved(market.id)
   const hasAffordability = market.dataCoverage?.affordabilityIndex !== false
   const hasVacancy = market.dataCoverage?.vacancyRate !== false
+  const hasPressureHistory =
+    hasAffordability &&
+    hasVacancy &&
+    (hasSeriesHistory(market.trend, 'affordability') ||
+      hasSeriesHistory(market.trend, 'vacancyRate'))
 
   return (
     <div className="space-y-7">
@@ -206,8 +219,24 @@ export const MarketDetailsPage = () => {
 
       <section className="grid gap-4 xl:grid-cols-2">
         <MarketTrendChart data={market.trend} />
-        {hasAffordability && hasVacancy ? (
+        {hasPressureHistory ? (
           <MarketPressureChart data={market.trend} />
+        ) : hasAffordability && hasVacancy ? (
+          <article className="flex min-h-72 items-center justify-center border border-white/10 bg-black p-6 text-center">
+            <div className="max-w-sm">
+              <p className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
+                Market Pressure
+              </p>
+              <p className="mt-3 font-heading text-lg font-semibold text-white">
+                Current snapshot only
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-500">
+                Vacancy {percent(market.metrics.vacancyRate)} / Affordability{' '}
+                {market.metrics.affordabilityIndex.toFixed(1)}. Monthly history
+                is not available yet, so no trend is charted.
+              </p>
+            </div>
+          </article>
         ) : (
           <article className="flex min-h-72 items-center justify-center border border-white/10 bg-black p-6 text-center">
             <div className="max-w-sm">
@@ -251,7 +280,7 @@ export const MarketDetailsPage = () => {
                     <p className="font-semibold text-white">{point.month}</p>
                     <p className="mt-1 text-zinc-500">
                       Rent {currency(point.rent)}
-                      {hasVacancy ? ` / Vacancy ${percent(point.vacancyRate)}` : ''}
+                      {hasPressureHistory ? ` / Vacancy ${percent(point.vacancyRate)}` : ''}
                     </p>
                   </div>
                     <p className="whitespace-nowrap font-mono text-xs text-amber-300 sm:text-sm">

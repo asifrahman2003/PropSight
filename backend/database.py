@@ -411,15 +411,32 @@ def market_count() -> int:
         return int(row["count"] if row else 0)
 
 
-def seed_database(markets: list[dict[str, Any]]) -> None:
+def seed_database(markets: list[dict[str, Any]], reset: bool = False) -> int:
+    """Insert seed markets and return how many were added.
+
+    By default only markets that are missing are inserted, so existing
+    markets, their Zillow/Census values, provenance, and users' saved markets
+    are left untouched. ``reset=True`` deletes every market first; because of
+    ON DELETE CASCADE that also removes saved markets and metric provenance.
+    """
     initialize_database()
+    inserted = 0
 
     with database_connection() as connection:
-        connection.execute("DELETE FROM market_trends")
-        connection.execute("DELETE FROM market_zips")
-        connection.execute("DELETE FROM markets")
+        if reset:
+            connection.execute("DELETE FROM market_trends")
+            connection.execute("DELETE FROM market_zips")
+            connection.execute("DELETE FROM markets")
+
+        existing_ids = {
+            row["id"] for row in connection.execute("SELECT id FROM markets")
+        }
 
         for market in markets:
+            if market["id"] in existing_ids:
+                continue
+
+            inserted += 1
             metrics = market["metrics"]
             geo = market["geo"]
             bounds = geo["bounds"]
@@ -496,6 +513,8 @@ def seed_database(markets: list[dict[str, Any]]) -> None:
             )
 
         backfill_legacy_provenance(connection)
+
+    return inserted
 
 
 def ensure_seeded(markets: list[dict[str, Any]]) -> None:

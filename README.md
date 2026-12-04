@@ -70,17 +70,21 @@ npm run dev
 
 ## Run With Flask API
 
+One-time setup:
+
 ```bash
 python3 -m venv backend/.venv
 backend/.venv/bin/pip install -r backend/requirements.txt
-npm run dev:api
 ```
 
-In a second terminal:
+Start the API and the frontend together (Ctrl+C stops both):
 
 ```bash
-npm run dev:frontend:api
+npm run dev:all
 ```
+
+Or run them separately: `npm run dev:api` in one terminal and `npm run dev` in
+another.
 
 Frontend: `http://127.0.0.1:5173/`
 
@@ -90,6 +94,20 @@ During local development, Vite proxies `/api` requests to Flask on port `5050`.
 Both `npm run dev` and `npm run dev:frontend:api` therefore use the same API
 configuration. If Vite selects a different frontend port, always open the URL
 printed by the newest terminal process.
+
+### Backend environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PROPSIGHT_PORT` | `5050` | Port Flask listens on |
+| `PROPSIGHT_DEBUG` | off | Set to `1` for the Werkzeug debugger and auto-reload. `npm run dev:api` sets it; never enable it on a public server. |
+| `PROPSIGHT_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated origins allowed to call the API from a browser |
+| `PROPSIGHT_TRUST_PROXY` | off | Set to `1` behind a hosting proxy so rate limits use the visitor's IP |
+| `PROPSIGHT_DB_PATH` | `backend/propsight.db` | SQLite database file |
+
+Sign-in is rate limited: 5 failed attempts per email or 20 per IP address in 15
+minutes, and 10 sign-ups per IP address per hour. Limits are kept in memory, so
+they apply per process and reset when the server restarts.
 
 ## API Endpoints
 
@@ -118,6 +136,10 @@ npm run seed:api
 npm run test:api
 npm run ingest:api -- summary
 ```
+
+`npm run seed:api` only adds seed markets that are missing, so it is safe to run
+on a database with real data and saved markets. `npm run seed:api -- --reset`
+deletes every market first, which also deletes all users' saved markets.
 
 The ingestion CLI includes adapters for local Zillow Research CSV files, Census
 ACS place profiles, and HUD Fair Market Rent responses.

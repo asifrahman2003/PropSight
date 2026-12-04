@@ -14,6 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import create_app  # noqa: E402
 from database import (  # noqa: E402
     fetch_market,
+    fetch_saved_market_ids,
+    fetch_user_by_session_token,
+    seed_database,
     insert_catalog_markets,
     promote_census_observations,
     promote_hud_observations,
@@ -23,6 +26,8 @@ from database import (  # noqa: E402
 from ingestion.census import build_acs_place_observations  # noqa: E402
 from ingestion.hud import build_hud_fmr_observations  # noqa: E402
 from ingestion.models import SourceObservation  # noqa: E402
+from market_seed import MARKET_SEED  # noqa: E402
+from rate_limit import SlidingWindowLimiter  # noqa: E402
 
 
 class PropSightApiTestCase(unittest.TestCase):
@@ -333,6 +338,88 @@ class PropSightApiTestCase(unittest.TestCase):
         labels = [item["label"] for item in response.get_json()["insights"]]
         self.assertNotIn("Lower vacancy pressure", labels)
         self.assertNotIn("Higher affordability pressure", labels)
+
+    def test_login_locks_email_after_repeated_failures(self) -> None:
+        self.register_user("lockout@example.com")
+        wrong_password = {"email": "lockout@example.com", "password": "wrong-pass-1"}
+
+        for _ in range(5):
+            response = self.client.post("/auth/login", json=wrong_password)
+            self.assertEqual(response.status_code, 401)
+
+        locked = self.client.post(
+            "/auth/login",
+            json={"email": "lockout@example.com", "password": "secure-pass-123"},
+        )
+        self.assertEqual(locked.status_code, 429)
+        self.assertGreater(int(locked.headers["Retry-After"]), 0)
+        self.assertGreater(locked.get_json()["retryAfterSeconds"], 0)
+
+        other_account = self.client.post(
+            "/auth/login",
+            json={"email": "login-flow@example.com", "password": "wrong-pass-1"},
+        )
+        self.assertEqual(other_account.status_code, 401)
+
+    def test_unknown_email_failures_are_rate_limited(self) -> None:
+        attempt = {"email": "nobody@example.com", "password": "guess-pass-1"}
+
+        for _ in range(5):
+            self.assertEqual(
+                self.client.post("/auth/login", json=attempt).status_code, 401
+            )
+
+        self.assertEqual(self.client.post("/auth/login", json=attempt).status_code, 429)
+
+    def test_cors_allows_only_configured_origins(self) -> None:
+        allowed = self.client.get(
+            "/health", headers={"Origin": "http://localhost:5173"}
+        )
+        self.assertEqual(
+            allowed.headers["Access-Control-Allow-Origin"], "http://localhost:5173"
+        )
+
+        blocked = self.client.get(
+            "/health", headers={"Origin": "https://evil.example.com"}
+        )
+        self.assertNotIn("Access-Control-Allow-Origin", blocked.headers)
+
+    def test_reseeding_keeps_saved_markets(self) -> None:
+        token = self.register_user("reseed@example.com")["token"]
+        user = fetch_user_by_session_token(token)
+        self.client.post(
+            "/saved-markets",
+            json={"marketId": "tucson-az"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        inserted = seed_database(MARKET_SEED)
+
+        self.assertEqual(inserted, 0)
+        self.assertEqual(fetch_saved_market_ids(user["id"]), ["tucson-az"])
+
+
+class SlidingWindowLimiterTestCase(unittest.TestCase):
+    def test_window_expires_old_hits(self) -> None:
+        now = [1000.0]
+        limiter = SlidingWindowLimiter(limit=2, window_seconds=60, clock=lambda: now[0])
+
+        limiter.hit("key")
+        limiter.hit("key")
+        self.assertEqual(limiter.retry_after("key"), 60)
+
+        now[0] += 30
+        self.assertEqual(limiter.retry_after("key"), 30)
+
+        now[0] += 31
+        self.assertIsNone(limiter.retry_after("key"))
+
+    def test_reset_clears_key(self) -> None:
+        limiter = SlidingWindowLimiter(limit=1, window_seconds=60)
+        limiter.hit("key")
+        limiter.reset("key")
+
+        self.assertIsNone(limiter.retry_after("key"))
 
 
 if __name__ == "__main__":

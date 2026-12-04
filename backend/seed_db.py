@@ -1,12 +1,28 @@
 from __future__ import annotations
 
+import argparse
+
 from database import DB_PATH, seed_database
 from market_seed import MARKET_SEED
 
 
 def main() -> None:
-    seed_database(MARKET_SEED)
-    print(f"Seeded {len(MARKET_SEED)} markets into {DB_PATH}")
+    parser = argparse.ArgumentParser(
+        description="Insert the curated seed markets into the PropSight database.",
+    )
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help=(
+            "Delete ALL markets first. This also deletes every user's saved "
+            "markets and all metric provenance."
+        ),
+    )
+    args = parser.parse_args()
+
+    inserted = seed_database(MARKET_SEED, reset=args.reset)
+    action = "Reset database and seeded" if args.reset else "Added"
+    print(f"{action} {inserted} of {len(MARKET_SEED)} seed markets in {DB_PATH}")
 
 
 if __name__ == "__main__":

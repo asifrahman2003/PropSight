@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
 import re
 
 from flask import Flask, jsonify, request
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import (
@@ -23,6 +25,13 @@ from database import (
 )
 from forecasting import build_forecast
 from market_seed import MARKET_SEED
+from rate_limit import SlidingWindowLimiter
+
+DEFAULT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+# Compared against when an email has no account, so a login attempt takes
+# about the same time whether or not the email exists.
+UNKNOWN_USER_PASSWORD_HASH = generate_password_hash("propsight-unknown-user")
 
 
 def get_market_insights(
@@ -56,13 +65,36 @@ def create_app() -> Flask:
     ensure_seeded(MARKET_SEED)
     app = Flask(__name__)
 
+    if os.environ.get("PROPSIGHT_TRUST_PROXY") == "1":
+        # Behind a hosting proxy, use X-Forwarded-For as the client address so
+        # rate limits apply per visitor instead of to the proxy's address.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+    allowed_origins = {
+        origin.strip().rstrip("/")
+        for origin in os.environ.get(
+            "PROPSIGHT_ALLOWED_ORIGINS", DEFAULT_ALLOWED_ORIGINS
+        ).split(",")
+        if origin.strip()
+    }
+    login_failures_by_email = SlidingWindowLimiter(limit=5, window_seconds=15 * 60)
+    login_failures_by_ip = SlidingWindowLimiter(limit=20, window_seconds=15 * 60)
+    registrations_by_ip = SlidingWindowLimiter(limit=10, window_seconds=60 * 60)
+
     @app.after_request
     def add_cors_headers(response):
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["Access-Control-Allow-Headers"] = (
-            "Content-Type, Authorization"
-        )
-        response.headers["Access-Control-Allow-Methods"] = "GET,POST,DELETE,OPTIONS"
+        origin = request.headers.get("Origin", "").rstrip("/")
+
+        if origin in allowed_origins:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Headers"] = (
+                "Content-Type, Authorization"
+            )
+            response.headers["Access-Control-Allow-Methods"] = (
+                "GET,POST,DELETE,OPTIONS"
+            )
+
+        response.vary.add("Origin")
         return response
 
     @app.get("/")
@@ -98,6 +130,15 @@ def create_app() -> Flask:
 
     @app.post("/auth/register")
     def register():
+        client_ip = request.remote_addr or "unknown"
+        retry_after = registrations_by_ip.retry_after(client_ip)
+
+        if retry_after is not None:
+            return too_many_requests(
+                "Too many sign-up attempts. Try again later.", retry_after
+            )
+
+        registrations_by_ip.hit(client_ip)
         payload = request.get_json(silent=True) or {}
         name = str(payload.get("name", "")).strip()
         email = str(payload.get("email", "")).strip().lower()
@@ -121,12 +162,31 @@ def create_app() -> Flask:
         payload = request.get_json(silent=True) or {}
         email = str(payload.get("email", "")).strip().lower()
         password = str(payload.get("password", ""))
-        credentials = fetch_user_credentials(email)
+        client_ip = request.remote_addr or "unknown"
+        retry_after = max(
+            login_failures_by_email.retry_after(email) or 0,
+            login_failures_by_ip.retry_after(client_ip) or 0,
+        )
 
-        if credentials is None or not check_password_hash(
-            credentials["password_hash"], password
-        ):
+        if retry_after:
+            return too_many_requests(
+                "Too many failed sign-in attempts. Try again later.", retry_after
+            )
+
+        credentials = fetch_user_credentials(email)
+        password_hash = (
+            credentials["password_hash"]
+            if credentials is not None
+            else UNKNOWN_USER_PASSWORD_HASH
+        )
+        password_matches = check_password_hash(password_hash, password)
+
+        if credentials is None or not password_matches:
+            login_failures_by_email.hit(email)
+            login_failures_by_ip.hit(client_ip)
             return jsonify({"error": "Invalid email or password."}), 401
+
+        login_failures_by_email.reset(email)
 
         user = {
             "id": credentials["id"],
@@ -325,14 +385,20 @@ def unauthorized_response():
     return jsonify({"error": "Authentication required."}), 401
 
 
+def too_many_requests(message: str, retry_after: int):
+    response = jsonify({"error": message, "retryAfterSeconds": retry_after})
+    response.status_code = 429
+    response.headers["Retry-After"] = str(retry_after)
+    return response
+
+
 app = create_app()
 
 
 if __name__ == "__main__":
-    import os
-
     app.run(
         host="127.0.0.1",
         port=int(os.environ.get("PROPSIGHT_PORT", "5050")),
-        debug=True,
+        # The Werkzeug debugger can run arbitrary code, so it is opt-in.
+        debug=os.environ.get("PROPSIGHT_DEBUG") == "1",
     )
