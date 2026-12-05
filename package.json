@@ -21,6 +21,7 @@
     "eval:analyst": "backend/.venv/bin/python backend/evals.py"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "animejs": "^4.3.6",
     "clsx": "^2.1.1",
     "framer-motion": "^12.38.0",

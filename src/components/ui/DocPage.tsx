@@ -4,7 +4,8 @@
  * Purpose: Template for document pages (Data sources, Methodology, Privacy, Terms).
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useAnimationSettings } from '../../context/animation'
 
 export type DocSection = { id: string; title: string; content: ReactNode }
 
@@ -27,6 +28,7 @@ export function DocPage({
   sections: DocSection[]
 }) {
   const [active, setActive] = useState(sections[0]?.id)
+  const jumping = useRef(false)
 
   // Highlight the section nearest the top of the screen. (Keyed by the ids, so
   // a re-render with a new sections array doesn't rebuild the observer.)
@@ -35,7 +37,9 @@ export function DocPage({
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible[0]) setActive(visible[0].target.id)
+        // While a link click is gliding the page, the clicked section stays
+        // highlighted instead of each section the scroll passes.
+        if (visible[0] && !jumping.current) setActive(visible[0].target.id)
       },
       { rootMargin: '-120px 0px -60% 0px' },
     )
@@ -45,6 +49,34 @@ export function DocPage({
     })
     return () => observer.disconnect()
   }, [ids])
+
+  const motion = useAnimationSettings()
+
+  // Glide to the section instead of jumping (instant when the visitor prefers
+  // reduced motion). The section's scroll-margin keeps it clear of the navbar.
+  const goTo = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
+    const target = document.getElementById(id)
+    if (!target || event.metaKey || event.ctrlKey || event.shiftKey) return
+
+    event.preventDefault()
+    // Pause the highlight tracker until the scroll settles. "scrollend" is the
+    // usual signal, plus a short grace period because the tracker reports a
+    // frame or two after the scroll stops. The long timer covers browsers
+    // without "scrollend" and clicks that don't scroll at all.
+    jumping.current = true
+    const release = () => {
+      window.setTimeout(() => {
+        jumping.current = false
+      }, 150)
+    }
+    window.addEventListener('scrollend', release, { once: true })
+    window.setTimeout(release, 1500)
+    target.scrollIntoView({ behavior: motion.reducedMotion ? 'auto' : 'smooth', block: 'start' })
+    setActive(id)
+    // Keep the address shareable (#section) without adding a history entry;
+    // passing the current state along keeps React Router's bookkeeping intact.
+    window.history.replaceState(window.history.state, '', `#${id}`)
+  }
 
   return (
     <div className="flex flex-col gap-10">
@@ -56,7 +88,7 @@ export function DocPage({
       </header>
 
       <div className="flex flex-col gap-10 lg:flex-row">
-        <nav aria-label="On this page" className="lg:w-[240px] lg:shrink-0">
+        <nav aria-label="On this page" className="lg:w-[280px] lg:shrink-0">
           <div className="lg:sticky lg:top-[120px]">
             <p className="ps-eyebrow mb-3 text-[11px]">On this page</p>
             <ol className="flex flex-col border-l border-ps-line">
@@ -66,13 +98,21 @@ export function DocPage({
                   <li key={section.id}>
                     <a
                       href={`#${section.id}`}
+                      onClick={(event) => goTo(event, section.id)}
                       aria-current={current ? 'location' : undefined}
                       className={`ps-focus -ml-px flex gap-3 border-l-2 py-1.5 pl-3 text-sm ${
                         current ? 'border-ps-accent font-semibold text-ps-ink' : 'border-transparent text-ps-ink-2 hover:text-ps-ink'
                       }`}
                     >
                       <span className="ps-mono text-xs leading-5 text-ps-muted">{String(index + 1).padStart(2, '0')}</span>
-                      {section.title}
+                      {/* An invisible bold copy reserves the bold width, so
+                          highlighting an item never makes it wrap or shift. */}
+                      <span className="inline-grid">
+                        <span className="col-start-1 row-start-1">{section.title}</span>
+                        <span aria-hidden="true" className="invisible col-start-1 row-start-1 font-semibold">
+                          {section.title}
+                        </span>
+                      </span>
                     </a>
                   </li>
                 )

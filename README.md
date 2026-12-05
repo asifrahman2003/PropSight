@@ -16,8 +16,8 @@ mortgage rate, and ask questions answered only from the underlying data.
 - **Real public data, refreshed weekly.** Zillow home values and rents (city
   histories back to 2000), Zillow metro market speed, U.S. Census ACS and population
   estimates, and the Freddie Mac 30-year mortgage rate (back to 1971): about 246,000
-  observations. A scheduled GitHub Actions job downloads, quality-checks and applies
-  them all-or-nothing, so a bad file never reaches the site.
+  observations. A scheduled GitHub Actions job downloads and quality-checks them, and
+  writes nothing unless every check passes, so a bad file never reaches the site.
 - **An AI analyst with visible grounding.** Claude Haiku 5.5 answers through nine
   data tools; every figure is cited with its source and date, and each lookup is shown
   as it runs. An eval suite of 20 questions graded against the database scores
@@ -43,9 +43,127 @@ mortgage rate, and ask questions answered only from the underlying data.
 - **AI:** Claude Haiku 5.5 via the Anthropic API: a hand-written streaming tool-use
   loop, prompt caching, per-visitor and global usage caps
 - **Data pipeline:** GitHub Actions (weekly), quality checks, forecast backtest
-- **Hosting:** Vercel (site), Render (API), Neon (database)
-- **Testing:** 109 backend tests on SQLite and Postgres in CI, TypeScript, ESLint,
+- **Hosting:** Vercel (site, with cookieless Web Analytics), Render (API), Neon (database)
+- **Testing:** 113 backend tests on SQLite and Postgres in CI, TypeScript, ESLint,
   and the AI analyst evals
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser["Browser<br/>React single-page app<br/>(Vercel)"]
+  API["Flask API<br/>(Render)"]
+  DB[("Postgres<br/>(Neon)")]
+  Claude["Claude Haiku 5.5<br/>(Anthropic API)"]
+  Job["Weekly refresh<br/>(GitHub Actions)"]
+  Sources["Zillow · U.S. Census<br/>Freddie Mac"]
+
+  Browser -- "JSON over HTTPS<br/>answers streamed (SSE)" --> API
+  API -- "SQL" --> DB
+  API -- "tool-use loop" --> Claude
+  Job -- "download" --> Sources
+  Job -- "checked writes" --> DB
+```
+
+PropSight has three running parts that share one database:
+
+1. **The site** is a static React app on Vercel. It never talks to the database or
+   to Claude directly; everything goes through the API.
+2. **The API** is a Flask app on Render. It serves market data, runs the Deal
+   Finder, forecasts and calculator math, handles accounts, and hosts the AI
+   analyst.
+3. **The data refresh** is a weekly GitHub Actions job that downloads the public
+   data, checks it and writes it to the database. The API only reads market data;
+   it never downloads anything itself.
+
+### Backend layers
+
+| Layer | Files | Job |
+| --- | --- | --- |
+| Routes | `app.py` | Thin HTTP handlers: validate input, call a domain function, return JSON. Also CORS, gzip, rate limits and usage caps. |
+| Domain logic | `forecasting.py`, `deal_finder.py`, `backtest.py`, `quality.py`, `analyst.py`, `analyst_tools.py` | The forecast, deal ranking, accuracy backtest, data checks and the AI analyst. Plain functions, tested without HTTP. |
+| Data access | `database.py` | Every SQL query and the schema, in one place. |
+| Database driver | `db_backend.py` | One interface over SQLite (local and tests) and Postgres (production), so the same code and tests run on both. |
+| Ingestion | `ingestion/`, `refresh_data.py` | One parser per source (Zillow, Census, Freddie Mac); the refresh job that runs them. |
+
+### How a data refresh works
+
+1. **Download** each source file, with retries. If Freddie Mac's own file fails,
+   the mortgage rate falls back to the FRED copy.
+2. **Parse and stage.** Each parser turns its file into raw observations, kept
+   only for cities in the catalog.
+3. **Check.** `quality.py` checks coverage, truncated files, plausible ranges
+   and one-month jumps (see [Data And Tests](#data-and-tests)). If any check
+   fails, the run stops here and the database is left exactly as it was.
+4. **Promote.** The staged observations are saved to `source_observations`, then
+   copied into the tables the site reads (`markets`, `market_trends`,
+   `market_yearly_stats`), each figure with its source and date in
+   `market_metric_sources`.
+5. **Backtest** the forecast against the new data, and record the run in
+   `pipeline_runs`, which the Data sources page shows.
+
+### How an AI answer works
+
+1. The browser sends the question to `POST /agent/chat`. The API checks the
+   visitor's daily allowance (by account, or by a hashed IP for guests).
+2. `analyst.py` sends the question to Claude with nine tool definitions.
+3. When Claude asks for a tool, the server runs it against the database. The
+   tools call the same functions the rest of the API uses, so the analyst sees
+   exactly the data the site shows.
+4. Each lookup and then the answer stream back to the browser as server-sent
+   events, so visitors watch the lookups happen.
+5. The cost of each answer is recorded in `agent_usage`.
+
+### Frontend structure
+
+- **Pages** (`src/pages/`) are loaded on demand, one bundle per route, so the
+  first visit downloads only the page it needs. After a new deploy, a page whose
+  old bundle is gone reloads once instead of showing an error.
+- **Services** (`src/services/`) hold every API call, typed, one file per area
+  (markets, deals, auth, the analyst). Components never call `fetch` directly.
+  Without an API URL set, the market services fall back to bundled sample data,
+  so the site still runs on its own.
+- **Context** (`src/context/`) holds the shared state: the signed-in user, saved
+  markets (on the account, or in the browser for guests) and motion settings.
+- **Components** are grouped by feature (`home/`, `explore/`, `charts/`, `map/`,
+  and so on), with shared building blocks in `components/ui/`.
+
+## Design Decisions
+
+- **Every figure carries its source and date.** The database stores provenance
+  next to each value, so the site, the API and the AI analyst can always say
+  where a number came from and how current it is.
+- **Raw data is kept separate from what the site serves.** Downloads land in
+  staging and pass the checks before anything visitors see changes, so a broken
+  upstream file can't reach the site.
+- **One code path for two databases.** SQLite keeps local setup and tests to zero
+  configuration; Postgres runs production. CI runs the full test suite on both.
+- **The AI uses the app's own functions, and is graded by code.** The analyst
+  can't reach data the site doesn't have, and the evals check its numbers against
+  the database rather than asking another model whether they look right.
+- **A simple forecast, measured honestly.** A recent-trend method, compared on
+  held-out data with a "no change" guess, and the results are shown on the site
+  rather than claimed.
+- **Built for free-tier hosting.** The API can sleep when idle, so the site
+  shows a "waking up" notice. Market lists return summaries by default,
+  responses are gzipped, and the home page overview is cached.
+- **Privacy by default.** Passwords and session tokens are stored only as
+  hashes, guest quotas use a hashed IP that rotates daily, and secrets live only
+  in the hosting dashboards and GitHub Secrets.
+
+### Visual design
+
+- **A small design system.** Colors, type and spacing are tokens in
+  `src/styles/propsight-theme.css`, exposed to Tailwind. Pages are built from
+  shared primitives (panels, stat tiles, buttons, segmented controls) in
+  `src/components/ui/`, so they stay consistent.
+- **An editorial, data-first look.** Warm paper background, black rules, numbers
+  set in a monospace face so columns line up, and one orange accent saved for
+  what matters (strong yields, the active item, the main action).
+- **Motion with restraint.** Short reveals, button fills and chart draws, all
+  turned off for visitors who ask their system for reduced motion.
+- **Accessible.** Visible focus rings, labelled controls and landmarks, and
+  layouts that hold from phone width up to wide desktops.
 
 ## Features
 
@@ -54,8 +172,8 @@ mortgage rate, and ask questions answered only from the underlying data.
 - **Explore:** search by city, state, county or metro ("Austin, TX" works); filter by
   state, price and yield; table or card view; pick markets to compare
 - **Market dashboard:** 12 signals, each with its source and date; home value and rent
-  history since 2000; a 3-month forecast with its backtested accuracy; yearly rent
-  burden and vacancy from the Census; data notes for unusual figures
+  history since 2000; a 3-month forecast with its backtested accuracy; yearly
+  rent-to-income and vacancy from the Census; data notes for unusual figures
 - **Compare:** up to four markets side by side, leaders tagged, shareable link, CSV export
 - **Deal Finder** and **investment calculator** (cash flow, cap rate, cash-on-cash, GRM,
   break-even rent), with scenarios you can save
@@ -67,25 +185,34 @@ mortgage rate, and ask questions answered only from the underlying data.
 
 ```txt
 backend/
-  app.py
-  database.py
-  forecasting.py
-  ingest_data.py
-  ingestion/
-  requirements.txt
-  tests/
+  app.py              API routes, CORS, gzip, rate limits, usage caps
+  database.py         schema and every SQL query
+  db_backend.py       one interface over SQLite and Postgres
+  forecasting.py      3-month forecast
+  backtest.py         forecast accuracy on held-out months
+  deal_finder.py      cash flow, cap rate and cash-on-cash ranking
+  quality.py          checks a refresh must pass before writing
+  refresh_data.py     weekly refresh: download, check, promote
+  analyst.py          AI analyst loop (Claude tool use, streamed)
+  analyst_tools.py    the nine data tools the analyst can call
+  evals.py            AI analyst evals graded against the database
+  ingestion/          one parser per data source
+  tests/              113 tests (SQLite locally, SQLite and Postgres in CI)
 src/
+  pages/              one file per route, loaded on demand
   components/
-    charts/
-    layout/
-    market/
-    shared/
-  context/
-  data/
-  pages/
-  services/
-  types/
-  utils/
+    ui/               design-system primitives and the document page template
+    layout/           navbar, footer, scroll progress, back to top
+    home/ explore/ market/ map/ calculator/ charts/ shared/
+  context/            signed-in user, saved markets, motion settings
+  services/           typed API calls, one file per area
+  lib/ utils/         formatting, investment math, map layers, scenarios
+  hooks/              shared React hooks
+  styles/             design tokens (colors, type, spacing)
+  data/               metric definitions, site text, saved analyst examples
+  types/              shared TypeScript types
+docs/screenshots/     README images
+.github/workflows/    CI and the weekly data refresh
 ```
 
 ## Run Locally
@@ -241,8 +368,8 @@ ACS place profiles, and HUD Fair Market Rent responses.
 
 The catalog contains every U.S. city with 100,000+ residents that Zillow
 tracks (342 markets). Each one has Zillow home values and rents, Census
-coordinates and population, and Census ACS rental vacancy and rent burden.
-Markets without ACS data explicitly expose rental vacancy and rent burden as
+coordinates and population, and Census ACS rental vacancy and rent-to-income.
+Markets without ACS data explicitly expose rental vacancy and rent-to-income as
 unavailable instead of substituting synthetic values.
 
 To stage Zillow Research home-value and rent exports, then promote matching
@@ -312,20 +439,20 @@ npm run refresh:data -- --dry-run # download and check only; change nothing
 | Zillow Research ZHVI / ZORI | Home values, rents, growth, 12-month trends (by city) | Monthly | None |
 | Zillow Research metro data | Days to pending, share of listings with price cuts, sale-to-list ratio (each city shows its metro's) | Monthly | None |
 | U.S. Census Population Estimates | City population (July 1) | Yearly | None |
-| U.S. Census ACS 5-year | Rental vacancy rate (every city), fallback rent burden and property tax | Yearly | `CENSUS_API_KEY` |
-| U.S. Census ACS 1-year | Current rent burden and property tax, plus yearly history since 2015 (cities of 65,000+) | Yearly | `CENSUS_API_KEY` |
+| U.S. Census ACS 5-year | Rental vacancy rate (every city), fallback rent-to-income and property tax | Yearly | `CENSUS_API_KEY` |
+| U.S. Census ACS 1-year | Current rent-to-income and property tax, plus yearly history since 2015 (cities of 65,000+) | Yearly | `CENSUS_API_KEY` |
 | Freddie Mac PMMS (publisher's CSV; FRED copy as fallback) | 30-year fixed mortgage rate (calculator default, `GET /indicators`) | Weekly | None |
 
 Get a free Census key at <https://api.census.gov/data/key_signup.html> and
 export it as `CENSUS_API_KEY`. Without it the ACS step is skipped (the run
-still succeeds) and rental vacancy and rent burden show as "Not available".
+still succeeds) and rental vacancy and rent-to-income show as "Not available".
 
 The refresh keeps only the rows for catalog cities and runs quality checks
 before writing anything. If any check fails, the database is left unchanged
 and the command exits with status 1. Each run is recorded and shown on the
 Data Sources page.
 
-Rent burden and property tax use the newest 1-year survey (2025), which is
+Rent-to-income and property tax use the newest 1-year survey (2025), which is
 more current than the 5-year survey's 2020-2024 average. Rental vacancy stays
 on the 5-year survey for every city: the 1-year survey publishes vacancy detail
 for only about a third of these cities, and mixing vintages would make cities
@@ -352,8 +479,8 @@ Set `CENSUS_API_KEY` before Census ingestion. Set `HUD_API_TOKEN` before HUD
 ingestion, or pass the corresponding `--api-key` / `--token` option directly.
 
 Zillow promotion requires both home-value and rent observations for a matching
-geocoded catalog market. Census ACS supplies rental vacancy and rent
-burden; Census Population Estimates supply population. HUD FMR contributes a two-bedroom rent
+geocoded catalog market. Census ACS supplies rental vacancy and
+rent-to-income; Census Population Estimates supply population. HUD FMR contributes a two-bedroom rent
 benchmark matched through a market's sample ZIP codes. Promotion preserves
 metrics that are not represented by the incoming source.
 

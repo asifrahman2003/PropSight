@@ -60,17 +60,23 @@ export const PrivacyPolicyPage = () => {
           id: 'not-collected',
           title: 'What PropSight doesn’t collect',
           content: (
-            <p>No payment details, uploaded documents, property records or financial profiles. No advertising or analytics trackers.</p>
+            <p>No payment details, uploaded documents, property records or financial profiles. No advertising trackers and no tracking cookies.</p>
           ),
         },
         {
           id: 'hosting',
           title: 'Hosting',
           content: (
-            <p>
-              The site is served by Vercel, the API by Render, and the database by Neon (Postgres). These providers process requests to
-              run the service.
-            </p>
+            <>
+              <p>
+                The site is served by Vercel, the API by Render, and the database by Neon (Postgres). These providers process requests to
+                run the service.
+              </p>
+              <p>
+                PropSight uses Vercel Web Analytics to count page views. It uses no cookies and doesn’t identify you: it records the page
+                visited, the referring site, country, browser and device type.
+              </p>
+            </>
           ),
         },
         {
