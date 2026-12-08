@@ -27,4 +27,7 @@ export const CHART = {
     fontFamily: '"Geist Mono", ui-monospace, monospace',
   },
   tooltipLabel: { color: '#9C9A94', marginBottom: 4 },
+  // Tooltip rows default to their line's colour, which hides ink lines on the
+  // dark tooltip; every row is drawn light instead.
+  tooltipItem: { color: '#ECEBE7' },
 } as const

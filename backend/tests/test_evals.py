@@ -76,6 +76,16 @@ class GraderTestCase(unittest.TestCase):
         self.assertTrue(passed(right))
         self.assertFalse(passed(wrong))
 
+    def test_chart_checks(self) -> None:
+        drawn = [{"metric": "rent"}]
+        good = Expectation([], [], chart=lambda charts: (bool(charts), "ok"))
+        refused = Expectation([], [], needs_lookup=False, no_chart=True)
+
+        self.assertTrue(passed(grade("Rent rose.", [{"ok": True}], "end_turn", good, charts=drawn)))
+        self.assertFalse(passed(grade("Rent rose.", [{"ok": True}], "end_turn", good, charts=[])))
+        self.assertTrue(passed(grade("That city isn't covered.", [], "end_turn", refused, charts=[])))
+        self.assertFalse(passed(grade("That city isn't covered.", [], "end_turn", refused, charts=drawn)))
+
     def test_case_ids_are_unique(self) -> None:
         ids = [case.id for case in CASES]
         self.assertEqual(len(ids), len(set(ids)))

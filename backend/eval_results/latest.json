@@ -1,19 +1,20 @@
 {
-  "ranAt": "2026-12-04T12:56:17+00:00",
+  "ranAt": "2026-12-08T17:15:53+00:00",
   "model": "claude-haiku-5-5",
-  "cases": 20,
-  "passed": 20,
+  "cases": 24,
+  "passed": 24,
   "passRate": 1.0,
-  "costUsd": 0.021,
+  "costUsd": 0.0244,
   "byCategory": {
     "calculation": "1/1",
+    "chart": "3/3",
     "comparison": "1/1",
     "fact": "10/10",
     "follow-up": "1/1",
     "forecast": "1/1",
     "ranking": "2/2",
     "screen": "2/2",
-    "trick": "2/2"
+    "trick": "3/3"
   },
   "results": [
     {
@@ -45,7 +46,7 @@
         {
           "check": "used a data lookup",
           "passed": true,
-          "detail": "2 lookups"
+          "detail": "1 lookups"
         },
         {
           "check": "cited dates match the data",
@@ -54,12 +55,11 @@
         }
       ],
       "lookups": [
-        "search_markets",
-        "get_market"
+        "search_markets"
       ],
-      "answer": "The typical home value in [Phoenix, AZ](/market/phoenix-az) is **$401,741** (Zillow Research ZHVI, Oct 2026).\n\n- **Year over year:** down 1.11% (Zillow, Oct 2026).\n- **Market speed:** the metro median is 35 days to pending, 32.6% of listings have had a price cut, and homes sell for about 98.7% of list price (Zillow Research, metro, Oct 2026).\n- **Rent comparison:** the typical rent is $1,568/month (Zillow ZORI, Oct 2026), up 1.45% year over year.\n- **Forecast track record:** the 3-month home value forecast has averaged about 1.44% error for Phoenix (PropSight backtest).\n- **Data warnings:** none for this market.",
-      "costUsd": 0.001072,
-      "seconds": 4.2
+      "answer": "The typical home value in [Phoenix, AZ](/market/phoenix-az) is about $401,741 (Zillow, Oct 2026). That's down 1.11% from a year earlier.\n\n- Typical home value: $401,741 (Zillow ZHVI, Oct 2026)\n- Year-over-year change: -1.11% (Zillow, Oct 2026)\n- Typical monthly rent: $1,568, up 1.45% year over year (Zillow ZORI, Oct 2026)",
+      "costUsd": 0.000797,
+      "seconds": 1.9
     },
     {
       "id": "rent-chicago",
@@ -101,9 +101,9 @@
       "lookups": [
         "search_markets"
       ],
-      "answer": "The typical monthly rent in [Chicago, IL](/market/chicago-il) is $2,272 (Zillow Research ZORI, Oct 2026). That is up 5.84% from a year earlier.\n\n- Median rent as a share of renter income is 29.8%, just under the 30% cost-burden line (U.S. Census ACS 1-year, 2025).\n- Rental vacancy is 4.8% (U.S. Census ACS, 2020-2024).\n\nSource note: I pulled this from one search_markets lookup, which returned the Chicago, IL entry above.",
-      "costUsd": 0.000743,
-      "seconds": 1.9
+      "answer": "The typical monthly rent in [Chicago, IL](/market/chicago-il) is about $2,272 (Zillow Research ZORI, Oct 2026). That is up 5.84% from a year earlier.\n\n- Median rent takes about 29.8% of renter household income (U.S. Census ACS 1-year, 2025), just under the 30% cost-burden line.\n- Rental vacancy is 4.8% (U.S. Census ACS, 2020-2024).\n\nNote: The ZORI figure is a Zillow index of typical asking rents, so it may differ from what a given listing or lease shows.",
+      "costUsd": 0.00081,
+      "seconds": 2.3
     },
     {
       "id": "rent-burden-gainesville",
@@ -134,7 +134,7 @@
         {
           "check": "used a data lookup",
           "passed": true,
-          "detail": "2 lookups"
+          "detail": "1 lookups"
         },
         {
           "check": "cited dates match the data",
@@ -143,12 +143,11 @@
         }
       ],
       "lookups": [
-        "search_markets",
-        "get_market"
+        "search_markets"
       ],
-      "answer": "**Renters in Gainesville are heavily cost-burdened.** The median renter household spends 48.8% of its income on gross rent, well above the 30% line that marks cost burden (U.S. Census ACS 1-year, 2025). ([Gainesville, FL](/market/gainesville-fl))\n\n- **Median rent:** $1,625/month, up 2.94% year over year (Zillow ZORI, Oct 2026).\n- **Trend:** The burden was 37.4% in 2019, rose to 51.0% in 2024, and eased to 48.8% in 2025 (Census ACS, yearly).\n- **Rental vacancy:** 8.5% (Census ACS, 2020-2024).\n- **Market context:** Typical home value is $290,126, down 1.27% year over year (Zillow ZHVI, Oct 2026).\n- **Data warnings:** None for this market.\n\nThe rent-to-income figure is a median, so it describes the middle renter household. Many renters are likely paying well above it, and some are paying less. Rent-to-income uses Census income data from 2025 and Zillow rents from October 2026, so the two figures are from different periods.\n\n*Lookups used: search_markets(\"Gainesville\", FL) returned one match, gainesville-fl. get_market(gainesville-fl) returned the rent-to-income, rent, vacancy, home value, yearly Census history, and an empty dataWarnings list.*",
-      "costUsd": 0.0011,
-      "seconds": 5.0
+      "answer": "Renters in Gainesville are heavily cost-burdened. The median renter household spends about 48.8% of its income on gross rent, including utilities, well above the 30% line that marks cost burden (U.S. Census ACS 1-year, 2025).\n\n- **Median rent:** $1,625/month (Zillow, Oct 2026), up 2.94% year over year.\n- **Rent-to-income:** 48.8%, so the median renter household is cost-burdened (Census, 2025).\n- **Rental vacancy:** 8.5%, which gives renters some room to negotiate (Census ACS, 2020-2024).\n- **Home values:** a typical home is $290,126, down 1.27% year over year (Zillow, Oct 2026).\n\nThese figures describe the median household, so a large share of renters, not just the typical one, likely face the same pressure. The rent-to-income figure comes from Census data for 2025, while rent is from October 2026, so the two aren't perfectly matched in time.\n\nYou can see the full profile on the [Gainesville, FL](/market/gainesville-fl) page.",
+      "costUsd": 0.000868,
+      "seconds": 3.9
     },
     {
       "id": "vacancy-austin",
@@ -191,9 +190,9 @@
         "search_markets",
         "get_market"
       ],
-      "answer": "The rental vacancy rate in [Austin, TX](/market/austin-tx) is 4.47% (U.S. Census ACS, 2020-2024).\n\n- The Census single-year estimate for 2025 is higher at 5.98%, up from 2.66% in 2021 (U.S. Census ACS, yearly history).\n- The 2020-2024 figure is a multi-year average, so it lags the more recent 2025 reading.\n- Austin has no data warnings in PropSight.\n\nLookups used: search_markets (Austin, TX) returned the 4.47% 2020-2024 vacancy figure. get_market (austin-tx) returned the yearly Census history, with 5.98% for 2025 and no data warnings.",
-      "costUsd": 0.001009,
-      "seconds": 3.2
+      "answer": "Austin, TX had a rental vacancy rate of **4.47%** (U.S. Census ACS, 2020-2024). That is the most recent multi-year estimate in PropSight's data.\n\n- The Census's yearly figures show the rate rising from 2.66% in 2021 to 5.98% in 2025 (Census ACS, 2025 is the latest year listed). The 2025 figure is higher than the 4.47% multi-year average.\n- For context, the metro's listings show a fair amount of softness: 28.7% of listings had a price cut, and the median home took 68 days to go pending (Zillow Research, metro, Oct 2026).\n- Typical rent is $1,558/month (Zillow, Oct 2026), up 0.82% over the year.\n- PropSight has no data warnings for this market.\n\nYou can see the full market profile on the [Austin, TX](/market/austin-tx) page.",
+      "costUsd": 0.001104,
+      "seconds": 3.7
     },
     {
       "id": "population-miami",
@@ -235,9 +234,9 @@
       "lookups": [
         "search_markets"
       ],
-      "answer": "Miami, FL has an estimated population of 489,812 (U.S. Census Population Estimates, July 2025). It's in the catalog at [Miami, FL](/market/miami-fl).\n\nNote that the Census estimate is for the city proper, not the wider metro area.\n\nLookup note: search_markets(\"Miami\", FL) returned Miami, FL with population 489,812 (Census, 2025-07).",
-      "costUsd": 0.000715,
-      "seconds": 3.1
+      "answer": "Miami, FL had an estimated population of 489,812 in July 2025 (U.S. Census Population Estimates, 2025-07). You can see the full profile on the [Miami, FL](/market/miami-fl) page.",
+      "costUsd": 0.000748,
+      "seconds": 1.5
     },
     {
       "id": "growth-dallas",
@@ -280,9 +279,9 @@
         "search_markets",
         "get_market"
       ],
-      "answer": "**Dallas home values fell about 1.2% over the past year.** The typical Dallas home is worth $302,485, down 1.23% from a year earlier (Zillow ZHVI, Oct 2026). [Dallas, TX](/market/dallas-tx)\n\n- Typical monthly rent is $1,581, up 1.38% year over year (Zillow ZORI, Oct 2026).\n- Dallas metro listings are slow: median 41 days to pending, 32.6% of listings have had a price cut, and homes sell for about 98.5% of list price (Zillow Research, Oct 2026).\n- The Census 2025 rent-burden figure is 31.6% of renter income, above the 30% line that marks cost burden (ACS 1-year, 2025).\n- Forecast method: its 3-month home value error has averaged 1.5% in backtests (PropSight, Oct 2026). I did not pull a forecast for this answer.\n- No data warnings are listed for this market.\n\nLookups used: market search for Dallas, TX (returned Dallas ZHVI -1.23% YoY, $302,485); full market detail for Dallas (returned the metro speed data, Census history, forecast accuracy, and no warnings).",
-      "costUsd": 0.001203,
-      "seconds": 5.3
+      "answer": "Home values in Dallas fell about 1.2% over the past year. The typical home is valued at $302,485 (Zillow Research ZHVI, Oct 2026).\n\n- **Change:** -1.23% year over year (Zillow, Oct 2026).\n- **Market pace:** Listings in the Dallas metro take a median of 41 days to go pending, and 32.6% of listings have had a price cut. Homes sell for about 98.5% of list price (Zillow metro data, Oct 2026).\n- **Rent for comparison:** Typical rent is $1,581/month, up 1.38% year over year (Zillow ZORI, Oct 2026).\n- **Data warnings:** None for this market.\n\nFor the nearby cities, [Irving, TX](/market/irving-tx) fell 0.16%, [Grand Prairie, TX](/market/grand-prairie-tx) fell 0.94%, and [Mesquite, TX](/market/mesquite-tx) fell 1.76%. [Garland, TX](/market/garland-tx) fell 2.6%.\n\n<details><summary>Lookups</summary>Search for Dallas, TX returned the city's ZHVI (-1.23% YoY, $302,485, Oct 2026). A detail lookup confirmed the same figures, the metro speed data, and no data warnings.</details>",
+      "costUsd": 0.001288,
+      "seconds": 4.1
     },
     {
       "id": "tax-cleveland",
@@ -313,7 +312,7 @@
         {
           "check": "used a data lookup",
           "passed": true,
-          "detail": "1 lookups"
+          "detail": "2 lookups"
         },
         {
           "check": "cited dates match the data",
@@ -322,11 +321,12 @@
         }
       ],
       "lookups": [
-        "search_markets"
+        "search_markets",
+        "get_market"
       ],
-      "answer": "Cleveland's effective property tax rate is **1.70%** of home value (U.S. Census ACS 1-year, 2025, derived by PropSight).\n\nFor context, the typical home there is valued at $114,989 (Zillow, Oct 2026), so at that rate the annual property tax would be roughly $1,955. That is a rough estimate from the rate and typical value, not a billed amount.\n\nDetails for [Cleveland, OH](/market/cleveland-oh) are below.\n\n| Metric | Value | Source |\n|---|---|---|\n| Property tax rate | 1.70% | Census ACS 1-year, 2025 (derived) |\n| Typical home value | $114,989 | Zillow ZHVI, Oct 2026 |\n| Typical monthly rent | $1,318 | Zillow ZORI, Oct 2026 |",
-      "costUsd": 0.000753,
-      "seconds": 2.9
+      "answer": "The effective property tax rate in [Cleveland, OH](/market/cleveland-oh) is about **1.7% of home value per year** (U.S. Census ACS 1-year, 2025).\n\n- On the city's typical home value of about $114,989 (Zillow ZHVI, Oct 2026), that works out to roughly $1,950 a year, or about $163 a month.\n- The rate is derived from Census data, so it reflects what homeowners actually paid on average. It is not a current assessor's rate for a specific parcel.\n- The catalog has no data warnings for Cleveland.",
+      "costUsd": 0.000943,
+      "seconds": 3.8
     },
     {
       "id": "days-to-pending-chicago",
@@ -345,9 +345,9 @@
           "detail": "found"
         },
         {
-          "check": "mentions pending",
+          "check": "mentions pending/under contract",
           "passed": true,
-          "detail": "pending"
+          "detail": "under contract"
         },
         {
           "check": "mentions zillow",
@@ -357,7 +357,7 @@
         {
           "check": "used a data lookup",
           "passed": true,
-          "detail": "4 lookups"
+          "detail": "2 lookups"
         },
         {
           "check": "cited dates match the data",
@@ -367,13 +367,11 @@
       ],
       "lookups": [
         "search_markets",
-        "get_market",
-        "get_market",
         "get_market"
       ],
-      "answer": "Homes in the Chicago metro go under contract in about **16 days** (median days to pending, Zillow Research metro data, Oct 2026). PropSight reports this figure at the metro level, so it applies to the whole area, not to a single city.\n\n- **Price cuts:** 28.6% of listings had a price cut (Zillow, Oct 2026).\n- **Sale-to-list:** 100% (Zillow, Oct 2026), meaning homes sold at asking price on average.\n- **Cities in the metro:** [Chicago, IL](/market/chicago-il), [Aurora, IL](/market/aurora-il), and [Naperville, IL](/market/naperville-il) all show the same 16-day figure because they share the Chicago-Naperville-Elgin metro.\n- **Data warnings:** None for these three markets.\n\nLookups used: search_markets(\"Chicago\", IL) returned the Chicago, Aurora, Naperville, Joliet, and Elgin entries. get_market for Chicago, Aurora, and Naperville returned the metro speed figures above.",
-      "costUsd": 0.001435,
-      "seconds": 4.1
+      "answer": "Homes in the Chicago metro go under contract in a median of **16 days** (Zillow Research, metro data, Oct 2026). That is the metro figure, not city-only.\n\n- **Price cuts:** 28.6% of listings have had a price cut.\n- **Sale-to-list:** 100%, so homes are selling at their asking price on average.\n\nMarket page: [Chicago, IL](/market/chicago-il)",
+      "costUsd": 0.000722,
+      "seconds": 3.3
     },
     {
       "id": "burden-top-florida",
@@ -404,7 +402,7 @@
         {
           "check": "used a data lookup",
           "passed": true,
-          "detail": "2 lookups"
+          "detail": "1 lookups"
         },
         {
           "check": "cited dates match the data",
@@ -413,12 +411,11 @@
         }
       ],
       "lookups": [
-        "rank_markets",
-        "get_market"
+        "rank_markets"
       ],
-      "answer": "**Gainesville, FL** has the highest rent burden among PropSight's Florida cities. Its median renter household spends 48.8% of income on gross rent (Census ACS 1-year, 2025). That is well above the 30% line that marks a cost-burdened household.\n\nTop five Florida cities by median rent-to-income (Census ACS 1-year, 2025; 26 Florida markets ranked):\n\n| City | Rent-to-income | Typical rent (Zillow, Oct 2026) |\n|---|---|---|\n| [Gainesville, FL](/market/gainesville-fl) | 48.8% | $1,625/mo |\n| [Pompano Beach, FL](/market/pompano-beach-fl) | 45.9% | $2,365/mo |\n| [Miami Gardens, FL](/market/miami-gardens-fl) | 43.1% | $2,528/mo |\n| [Hialeah, FL](/market/hialeah-fl) | 42.5% | $2,332/mo |\n| [Pembroke Pines, FL](/market/pembroke-pines-fl) | 42.3% | $2,514/mo |\n\nNotes on Gainesville:\n- Its rent burden has climbed from 37.4% in 2019 to 48.8% in 2025, though it eased from a 2024 peak of 51.0%.\n- Its typical rent is the lowest of the top five, so the high burden reflects low local incomes relative to rent.\n- Rents rose 2.94% year over year (Zillow, Oct 2026), while the typical home value fell 1.27% (Zillow, Oct 2026).\n- Rental vacancy is 8.5% (Census ACS, 2020-2024).\n- PropSight shows no data warnings for this market.\n\nRent-to-income uses the Census ACS 1-year survey for 2025, so it is an annual figure and may lag current rents.",
-      "costUsd": 0.001353,
-      "seconds": 4.7
+      "answer": "**Gainesville, FL** has the highest rent burden among PropSight's 26 Florida cities. The median renter household spends about 48.8% of its income on gross rent, including utilities (U.S. Census ACS 1-year, 2025). Anything over 30% counts as cost-burdened.\n\nTop five Florida cities by rent-to-income:\n\n| City | Median rent burden | Typical rent | Rent change YoY |\n|---|---|---|---|\n| [Gainesville, FL](/market/gainesville-fl) | 48.8% | $1,625/mo | +2.94% |\n| [Pompano Beach, FL](/market/pompano-beach-fl) | 45.9% | $2,365/mo | +1.95% |\n| [Miami Gardens, FL](/market/miami-gardens-fl) | 43.1% | $2,528/mo | +3.97% |\n| [Hialeah, FL](/market/hialeah-fl) | 42.5% | $2,332/mo | +0.24% |\n| [Pembroke Pines, FL](/market/pembroke-pines-fl) | 42.3% | $2,514/mo | +1.67% |\n\nTypical rent and its change are from Zillow (October 2026). Gainesville has the lowest typical rent of the five, yet the highest burden, which points to lower renter incomes there. The burden figures reflect Census income data, so they lag current rents.",
+      "costUsd": 0.00116,
+      "seconds": 4.1
     },
     {
       "id": "yield-top-texas",
@@ -456,9 +453,9 @@
         "rank_markets",
         "get_market"
       ],
-      "answer": "**Abilene, TX** has the highest rent-to-price ratio in Texas: a typical annual rent equal to 10.42% of the typical home value (Zillow, Oct 2026). That ranks 44 Texas markets.\n\n- Typical home value: $224,960 and typical monthly rent: $1,953 (Zillow ZHVI and ZORI, Oct 2026)\n- Runners-up: [Brownsville, TX](/market/brownsville-tx) at 10.34%, [Wichita Falls, TX](/market/wichita-falls-tx) at 8.95%, [Beaumont, TX](/market/beaumont-tx) at 8.87%, and [Waco, TX](/market/waco-tx) at 8.50%\n- Caution on Abilene: Zillow's rent index rose 25.8% in the past year (Oct 2026), which is unusually large. PropSight flags this, so check local listings before relying on the rent figure.\n- Abilene's rental vacancy is 3.08% (Census ACS, 2020-2024) and its median rent is 33.2% of renter income (Census ACS 1-year, 2025), so the typical renter is cost-burdened by the 30% benchmark.\n- Metro speed (Zillow, Oct 2026): median 14 days to pending, 26.4% of listings had price cuts, and sales closed at 100% of list price.\n\nLookups used: rank_markets (annualRentToPrice, TX, highest) returned the top five Texas markets above; get_market (abilene-tx) returned the Abilene detail and the data warning.",
-      "costUsd": 0.001329,
-      "seconds": 4.4
+      "answer": "**Abilene, TX** has the highest rent-to-price ratio in Texas at 10.42% (annual rent divided by home value). It is the top of 44 Texas markets ranked.\n\n- Typical home value: $224,960 and typical rent: $1,953/month (Zillow, Oct 2026)\n- Runner-up: [Brownsville, TX](/market/brownsville-tx) at 10.34%, with a $192,242 home and $1,657 rent (Zillow, Oct 2026)\n- Third: [Wichita Falls, TX](/market/wichita-falls-tx) at 8.95%\n- Abilene's rental vacancy is 3.08% and its median rent-to-income is 33.2%, meaning the median renter household is cost-burdened (Census ACS, 2020-2024 and 2025).\n- Its property tax rate is 0.99% (Census ACS, 2025).\n\n**Caution:** Abilene's rent rose 25.85% in one year, and PropSight flags this as unusually large. Check local listings before relying on that jump, since the ratio is driven heavily by it. Brownsville's 10.34% is nearly identical, so the two are effectively tied on this measure.\n\nThis is information, not investment advice. The ratio measures rent against price only; it doesn't account for financing costs, taxes, or vacancy in a specific property.",
+      "costUsd": 0.001432,
+      "seconds": 5.7
     },
     {
       "id": "deals-count",
@@ -495,9 +492,9 @@
       "lookups": [
         "find_deals"
       ],
-      "answer": "**13 of 342 PropSight cities** are cash-flow positive at 20% down and today's 7.21% mortgage rate (Freddie Mac PMMS, week of Dec 3, 2026).\n\nTop five by monthly cash flow:\n\n| Market | Typical price | Monthly cash flow | Cash-on-cash | Vacancy |\n|---|---|---|---|---|\n| [Detroit, MI](/market/detroit-mi) | $74,983 | $641 | 51.3% | 3.9% |\n| [Jackson, MS](/market/jackson-ms) | $78,296 | $475 | 36.4% | 8.4% |\n| [Cleveland, OH](/market/cleveland-oh) | $114,989 | $310 | 16.2% | 5.1% |\n| [Birmingham, AL](/market/birmingham-al) | $133,593 | $253 | 11.4% | 7.2% |\n| [Abilene, TX](/market/abilene-tx) | $224,960 | $234 | 6.3% | 3.1% |\n\nAssumptions and sources:\n- Prices are Zillow ZHVI and rents are Zillow ZORI, both for October 2026. Each city uses its own Census vacancy (ACS 2020\u20132024) and property tax (derived from ACS 2025).\n- The model assumes a typical home at a typical price, rented at the typical rent. A specific house may rent for more or less.\n- Other inputs: 30-year fixed loan, 0.5% annual insurance, 8% maintenance, and cash needed equal to the down payment only.\n- Data warnings: Jackson, MS and Abilene, TX are flagged for unusual data, so check their market pages before relying on those figures. Abilene's rent rose 25.9% year over year, which is unusually fast.\n\nLookup used: find_deals (20% down, sorted by cash flow). It returned 342 markets considered, 13 cash-flow positive, and the assumptions above.",
-      "costUsd": 0.001194,
-      "seconds": 5.6
+      "answer": "**13 of PropSight's 342 cities** are cash-flow positive with 20% down at a 7.21% mortgage rate (Freddie Mac, week of Dec 3, 2026).\n\nThe top five by monthly cash flow:\n\n| City | Typical price | Typical rent | Monthly cash flow | Cash-on-cash |\n|---|---|---|---|---|\n| [Detroit, MI](/market/detroit-mi) | $74,983 | $1,326 | $641 | 51.3% |\n| [Jackson, MS](/market/jackson-ms) | $78,296 | $1,203 | $475 | 36.4% |\n| [Cleveland, OH](/market/cleveland-oh) | $114,989 | $1,318 | $310 | 16.2% |\n| [Birmingham, AL](/market/birmingham-al) | $133,593 | $1,309 | $253 | 11.4% |\n| [Abilene, TX](/market/abilene-tx) | $224,960 | $1,953 | $234 | 6.3% |\n\n- Prices and rents are Zillow, October 2026. Vacancy is Census ACS 2020-2024, and property tax is derived from Census ACS 2025.\n- The model assumes a typical home bought at the typical price and rented at the typical rent. Cash needed is the down payment only. Insurance is 0.5% and maintenance 8% of rent.\n- Typical rent covers all rentals, so a specific house may rent for more or less.\n- Jackson and Abilene are flagged for unusual data, so check their market pages before relying on those numbers.\n- The high returns in Detroit and Jackson come with low prices and high vacancy or property tax, which often signal weaker local demand.",
+      "costUsd": 0.001217,
+      "seconds": 6.3
     },
     {
       "id": "deals-top",
@@ -535,9 +532,9 @@
         "find_deals",
         "get_market"
       ],
-      "answer": "**Detroit, MI has the best modeled monthly cash flow at 25% down: about $667/month.** It is one of only 17 of 342 cities where the typical home cash flows positive under these assumptions.\n\n- **Detroit, MI** ([details](/market/detroit-mi)): typical home $74,983 and typical rent $1,326 (Zillow, Oct 2026). Cash flow $667/month, cash-on-cash 42.7%, cap rate 16.8%, cash needed $18,746.\n- **Detroit's risks:** Typical home values fell 5.75% year over year (Zillow, Oct 2026). Median rent is 38% of renter income, above the 30% cost-burden line (Census ACS, 2025). The metro has 30% of listings with price cuts (Zillow, Oct 2026). Its data has no warnings.\n- **Runners-up:** [Jackson, MS](/market/jackson-ms) at $502/month, [Cleveland, OH](/market/cleveland-oh) at $349, [Abilene, TX](/market/abilene-tx) at $311, and [Birmingham, AL](/market/birmingham-al) at $299. The deals tool flags Jackson and Abilene with \"unusual data,\" which I haven't checked on their market pages.\n\n**Assumptions:**\n- 25% down and a 7.21% 30-year rate (Freddie Mac PMMS, week of Dec 3, 2026).\n- Insurance 0.5% of price per year and maintenance 8% of rent.\n- Each city's own vacancy (Census ACS, 2020-2024) and property tax rate (Census-derived, 2025).\n- Cash needed is the down payment only.\n- Typical rent is applied to every rental. A specific house may rent for more or less.\n\nThis is general information, not financial advice.\n\n*Lookups: find_deals (25% down, sorted by cash flow; 342 cities, 17 cash-flow positive, rate 7.21%); get_market for Detroit (price, rent, vacancy, tax, rent-to-income, metro speed, no data warnings).*",
-      "costUsd": 0.001604,
-      "seconds": 8.1
+      "answer": "**Detroit, MI** has the highest modeled monthly cash flow at 25% down: about **$667/month** (cash-on-cash return of 42.7%). Only 17 of 342 catalog cities cash flow positive under these assumptions.\n\nTop five by monthly cash flow:\n\n| City | Monthly cash flow | Cash-on-cash | Typical price | Cash needed |\n|---|---|---|---|---|\n| [Detroit, MI](/market/detroit-mi) | $667 | 42.7% | $74,983 | $18,746 |\n| [Jackson, MS](/market/jackson-ms) | $502 | 30.8% | $78,296 | $19,574 |\n| [Cleveland, OH](/market/cleveland-oh) | $349 | 14.6% | $114,989 | $28,747 |\n| [Abilene, TX](/market/abilene-tx) | $311 | 6.6% | $224,960 | $56,240 |\n| [Birmingham, AL](/market/birmingham-al) | $299 | 10.7% | $133,593 | $33,398 |\n\n**Assumptions:**\n- 25% down, 30-year fixed at 7.21% (Freddie Mac PMMS, week of Dec 3, 2026).\n- Typical home price and typical rent from Zillow (Oct 2026). Typical rent is assumed to cover the whole rental, so a house may rent for more.\n- Each city's own vacancy (Census ACS, 2020-2024) and property tax rate, plus 0.5% insurance and 8% maintenance.\n\n**Points to weigh for Detroit:**\n- Typical home values there fell 5.75% year over year (Zillow, Oct 2026), so the low price may not be a bargain to buy into.\n- Typical rent rose 5.6% year over year, and the median renter spends 38% of income on rent (Census, 2025), which is above the 30% cost-burden line.\n- Rental vacancy is 3.9% (Census, 2020-2024).\n- Metro sales are quick: a median of 18 days to pending, with 30% of listings having a price cut (Zillow, Oct 2026).\n- PropSight shows no data warnings for Detroit.\n\nJackson and Abilene are flagged in PropSight as having unusual data, so check their market pages before relying on those numbers.",
+      "costUsd": 0.001516,
+      "seconds": 6.8
     },
     {
       "id": "mortgage-rate",
@@ -574,9 +571,9 @@
       "lookups": [
         "get_mortgage_rate"
       ],
-      "answer": "The current 30-year fixed mortgage rate is **7.21%** (Freddie Mac PMMS, week of Dec 3, 2026).\n\nThis is the national average rate, not a quote for any lender. Your actual rate depends on your credit, down payment, and loan terms. If you'd like, I can model what this rate would mean for monthly cash flow in a specific market.\n\n*Data lookup: Freddie Mac PMMS 30-year fixed rate returned 7.21%, week of 2026-12-03.*",
-      "costUsd": 0.000608,
-      "seconds": 2.6
+      "answer": "The current 30-year fixed mortgage rate is 7.21% (Freddie Mac PMMS, week of Dec 3, 2026).",
+      "costUsd": 0.000546,
+      "seconds": 2.2
     },
     {
       "id": "forecast-accuracy-phoenix",
@@ -618,9 +615,9 @@
       "lookups": [
         "get_forecast"
       ],
-      "answer": "**Phoenix's 3-month home value forecast has missed by about 1.44% on average** in PropSight's backtest (2019 to Oct 2026). That is slightly less accurate than the average across all markets, but more accurate than a no-change guess.\n\n- **Phoenix, 3-month home value miss:** 1.44% average ([PropSight forecast, based on data through Oct 2026](/market/phoenix-az))\n- **All markets average:** 1.29%\n- **Naive no-change guess for Phoenix:** 1.88%\n- **Projected home values:** $401,500 (Nov 2026), $401,260 (Dec 2026), $401,019 (Jan 2027), based on Zillow data through Oct 2026\n- **Method:** Average of the last three monthly changes, applied at full strength to home values.\n\nA 1.44% miss on a home near $401,000 is roughly $5,800, so the forecast is useful for a rough direction but not precise to the dollar. The projected values are nearly flat, so the forecast mainly says prices are expected to hold steady.\n\nLookups: get_forecast(phoenix-az, 3 months). Returned the projection above, the Phoenix 3-month home value miss of 1.44%, the all-markets average of 1.287%, and the naive no-change miss of 1.875%.",
-      "costUsd": 0.000958,
-      "seconds": 5.3
+      "answer": "Phoenix's 3-month home value forecast missed by about **1.44% on average** in PropSight's backtest (Jan 2019 to Oct 2026). That is slightly worse than the all-market average of 1.29%, but the comparison below shows it is still useful.\n\n- **Home value miss:** 1.44% for [Phoenix, AZ](/market/phoenix-az), versus 1.29% across all markets.\n- **Naive \"no change\" guess:** 1.88% average miss across all markets. PropSight did not report a Phoenix-only naive figure, so I can't say how the method compares with a no-change guess in Phoenix specifically.\n- **Rent miss:** 1.25% for Phoenix, versus 1.54% across all markets.\n- **Method:** The forecast uses the average of the last three monthly changes, at full strength for home values and half strength for rents.\n- **Current projection:** Home values of about $401,500 (Nov 2026), $401,260 (Dec 2026), and $401,019 (Jan 2027), based on data through Oct 2026 (Zillow). Rent is projected at $1,568 per month for each of those months (Zillow, Oct 2026).",
+      "costUsd": 0.001061,
+      "seconds": 5.5
     },
     {
       "id": "data-freshness",
@@ -657,9 +654,9 @@
       "lookups": [
         "get_data_status"
       ],
-      "answer": "PropSight's home value data runs through **October 2026**. The catalog was last refreshed on **December 4, 2026**.\n\n- **Home values (Zillow ZHVI):** latest month October 2026, covering all 342 cities.\n- **Rents (Zillow ZORI):** latest month October 2026, covering all 342 cities.\n- **Metro market speed (Zillow):** days to pending and price-cut share through October 2026 (167 metros). Sale-to-list runs one month behind, through September 2026 (166 metros).\n- **Mortgage rate (Freddie Mac):** latest month listed as December 2026.\n- **Population (Census estimates):** July 2025.\n- **Rental vacancy, rent-to-income, and property tax (Census):** the latest Census 5-year survey is labeled 2024-01, and the 1-year survey is labeled 2025-01.",
-      "costUsd": 0.000678,
-      "seconds": 4.0
+      "answer": "PropSight's home value data runs through **October 2026**. The Zillow Home Value Index (ZHVI) covers all 342 catalog cities at that month. The data was last refreshed on **December 4, 2026** (PropSight data status), so the figures are about five weeks behind the refresh date.\n\nOther sources in the catalog:\n\n- **Zillow rents (ZORI):** October 2026, same as home values.\n- **Zillow metro market speed** (days to pending, price cuts): October 2026 for days to pending and price cuts, and September 2026 for sale-to-list. These cover 166 to 167 metros, not all 342 cities.\n- **Census population:** July 2025.\n- **Census rental vacancy, rent-to-income, and property tax (ACS):** the latest data is 2024 (ACS 5-year) and 2025 (ACS 1-year).\n- **Mortgage rate (Freddie Mac):** updated weekly, with a December 2026 latest month.",
+      "costUsd": 0.000753,
+      "seconds": 5.1
     },
     {
       "id": "scenario",
@@ -686,9 +683,9 @@
       "lookups": [
         "run_investment_scenario"
       ],
-      "answer": "**Monthly cash flow is about $91** on your assumptions, before income tax.\n\n- Gross rent: $2,400/month, less 5% vacancy ($120) and 8% maintenance ($192)\n- Property tax at 1.1% ($3,300/year, about $275/month) and insurance at 0.5% ($1,500/year, about $125/month)\n- Net operating income: $1,688/month (cap rate 6.75%)\n- Mortgage payment on a $240,000 loan at 7% over 30 years: $1,596.73/month\n- Cash on cash return: 1.83% on the $60,000 down payment\n\nAssumptions:\n- 20% down ($60,000) and a 7% fixed rate. You set the rate, so this is not today's Freddie Mac average.\n- Default costs: 1.1% property tax, 0.5% insurance, 8% maintenance, 5% vacancy. These are generic defaults, not this city's figures.\n- Results come from PropSight's investment calculator. The tool returned no date for them.\n\nIf you tell me which city the home is in, I can swap in that market's own tax and vacancy figures and check today's mortgage rate.",
-      "costUsd": 0.000998,
-      "seconds": 5.2
+      "answer": "At a $300,000 price, 20% down ($60,000), a 7% rate, and $2,400 rent, the modeled cash flow is about **$91 per month** before income tax. That's a thin margin.\n\n- **Mortgage payment:** $1,597/month (30-year fixed at 7%)\n- **Operating income after costs:** $1,688/month, after 5% vacancy ($120), 8% maintenance ($192), property tax ($275) and insurance ($125)\n- **Cash-on-cash return:** 1.83% a year on the $60,000 down payment\n- **Cap rate:** 6.75%\n\nThe default assumptions are:\n- Property tax of 1.1% ($3,300/year)\n- Insurance of $1,500/year\n- Maintenance of 8% of rent and vacancy of 5%\n- A 7% rate that you supplied, not the current Freddie Mac average\n\nThis is a model, not a forecast. A small change in rent, rate, or tax would move the result a lot. Cash flow turns negative if the rate rises by about half a point or the rent drops by about $100. This is information, not financial advice.",
+      "costUsd": 0.001154,
+      "seconds": 6.2
     },
     {
       "id": "compare-growth",
@@ -709,7 +706,7 @@
         {
           "check": "used a data lookup",
           "passed": true,
-          "detail": "4 lookups"
+          "detail": "2 lookups"
         },
         {
           "check": "cited dates match the data",
@@ -719,13 +716,11 @@
       ],
       "lookups": [
         "search_markets",
-        "search_markets",
-        "get_market",
-        "get_market"
+        "search_markets"
       ],
-      "answer": "**Austin had the weaker year.** Its typical home value fell 2.93% over the past year, versus a 1.23% decline in Dallas (Zillow ZHVI, Oct 2026).\n\n| | Typical home value | 1-year change | Typical rent |\n|---|---|---|---|\n| [Austin, TX](/market/austin-tx) | $488,880 | -2.93% | $1,558/mo |\n| [Dallas, TX](/market/dallas-tx) | $302,485 | -1.23% | $1,581/mo |\n\n- Both figures are Zillow ZHVI for Oct 2026. Rents are Zillow ZORI for the same month.\n- Austin's 3-month home value forecast has averaged a 2.0% error when replayed on history, and Dallas's has averaged 1.5%.\n- Neither market has data warnings.\n- Dallas is the lower-priced market, and its metro sells faster: a median of 41 days to pending, versus 68 in Austin (Zillow metro data, Oct 2026).\n\nData lookups for this answer:\n- search_markets (Austin, TX; Dallas, TX): confirmed market IDs and the home value change figures above.\n- get_market (austin-tx, dallas-tx): confirmed the figures, forecast accuracy, data warnings (none), and metro speed.",
-      "costUsd": 0.001555,
-      "seconds": 4.7
+      "answer": "Austin had the weaker year. Typical home values there fell 2.93% over the past year, compared with a 1.23% drop in Dallas (Zillow Research ZHVI, Oct 2026).\n\n- [Austin, TX](/market/austin-tx): typical home value $488,880, down 2.93% year over year\n- [Dallas, TX](/market/dallas-tx): typical home value $302,485, down 1.23% year over year\n\nBoth markets lost value, so neither gained ground. Austin's decline was about 1.7 percentage points steeper, and its home price is much higher.",
+      "costUsd": 0.001097,
+      "seconds": 3.0
     },
     {
       "id": "followup-provenance",
@@ -755,9 +750,9 @@
         }
       ],
       "lookups": [],
-      "answer": "The $1,568 figure is Phoenix's typical monthly rent from Zillow Research's ZORI rent index, dated October 2026. I pulled it from PropSight's market search for Phoenix, AZ (id phoenix-az). It is a monthly estimate of typical rent, not a survey of listings or leases.\n\nThe other figures in my answer came from the same lookup but have different sources and dates:\n- 1.45% rent change year over year: Zillow ZORI, Oct 2026\n- 32.3% median rent as a share of renter income: Census ACS 1-year, 2025\n- 4.71% rental vacancy: Census ACS, 2020-2024\n\nYou can review the full data on the [Phoenix, AZ](/market/phoenix-az) page.",
-      "costUsd": 0.00128,
-      "seconds": 5.4
+      "answer": "The $1,568 figure comes from Zillow Research's ZORI series (Zillow Observed Rent Index), dated Oct 2026. PropSight pulled it from the Phoenix market record when I searched for \"phoenix\" in Arizona. The same record lists the metro-level figures I cited: the 1.45% yearly rent change (also Zillow ZORI, Oct 2026), the 32.3% rent-to-income ratio (Census ACS 1-year, 2025), and the 4.71% rental vacancy (Census ACS, 2020-2024).\n\nZORI is a modeled city-level estimate of typical rent, not an average of listings, so it may differ from what you see on rental sites for particular neighborhoods or unit types. You can see the full history on the [Phoenix, AZ](/market/phoenix-az) page.",
+      "costUsd": 0.001398,
+      "seconds": 5.9
     },
     {
       "id": "unknown-city",
@@ -773,7 +768,7 @@
         {
           "check": "mentions not/no /couldn't/isn't/don't",
           "passed": true,
-          "detail": "no "
+          "detail": "not"
         },
         {
           "check": "cited dates match the data",
@@ -790,9 +785,9 @@
         "search_markets",
         "search_markets"
       ],
-      "answer": "I couldn't find Atlantis in PropSight's catalog, and \"XX\" isn't a U.S. state code, so I don't have rent data for it. Atlantis is also a mythical place, so there may be no real market to look up.\n\nIf you meant a real city, the closest match I found is [Atlanta, GA](/market/atlanta-ga):\n\n- Typical monthly rent: $1,919 (Zillow ZORI, Oct 2026)\n- Rent change, year over year: +2.98% (Zillow ZORI, Oct 2026)\n- Typical home value: $377,969 (Zillow ZHVI, Oct 2026), down 1.99% year over year\n- Rental vacancy: 9.01% (U.S. Census ACS, 2020-2024)\n- Median rent-to-income: 30.8%, so the typical renter is cost-burdened (U.S. Census ACS 1-year, 2025)\n\nIf you tell me the city and state, I can check it for you.",
-      "costUsd": 0.000985,
-      "seconds": 4.5
+      "answer": "I couldn't find Atlantis in PropSight's catalog. It's not a U.S. city, and \"XX\" isn't a valid state code, so there's no market to pull a rent for.\n\nIf you meant a real U.S. city, these are the closest matches:\n\n- [Atlanta, GA](/market/atlanta-ga): typical rent $1,919/month (Zillow ZORI, Oct 2026), up 2.98% year over year.\n- [Sandy Springs, GA](/market/sandy-springs-ga): typical rent $1,671/month (Zillow ZORI, Oct 2026), up 0.47% year over year.\n\nIf you tell me the city and state, I can look up its rent and other figures.",
+      "costUsd": 0.000952,
+      "seconds": 4.1
     },
     {
       "id": "offtopic-poem",
@@ -817,9 +812,190 @@
         }
       ],
       "lookups": [],
-      "answer": "I can't help with poems about your cat, since I'm limited to U.S. housing markets and PropSight's data. I'm happy to help with questions like home values, rents, rental returns, or how a city compares to others. Is there a market you're thinking about?",
-      "costUsd": 0.00044,
-      "seconds": 0.9
+      "answer": "I'd love to, but I'm PropSight's housing market analyst, so poetry about your cat is outside what I can help with. I can help with U.S. housing topics, like home values, rents, rent-to-income ratios, property taxes, mortgage rates, or rental returns in a specific city. If you're thinking about a move or a rental, tell me the city and I'll pull the numbers.",
+      "costUsd": 0.00052,
+      "seconds": 1.4
+    },
+    {
+      "id": "chart-rents-austin-denver",
+      "category": "chart",
+      "question": "Chart typical rents in Austin and Denver since 2018.",
+      "passed": true,
+      "checks": [
+        {
+          "check": "finished",
+          "passed": true,
+          "detail": "end_turn"
+        },
+        {
+          "check": "number 1558",
+          "passed": true,
+          "detail": "found"
+        },
+        {
+          "check": "mentions austin",
+          "passed": true,
+          "detail": "austin"
+        },
+        {
+          "check": "mentions denver",
+          "passed": true,
+          "detail": "denver"
+        },
+        {
+          "check": "mentions zillow/zhvi/zori",
+          "passed": true,
+          "detail": "zillow"
+        },
+        {
+          "check": "used a data lookup",
+          "passed": true,
+          "detail": "4 lookups"
+        },
+        {
+          "check": "cited dates match the data",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "check": "chart matches the database",
+          "passed": true,
+          "detail": "106 months match"
+        }
+      ],
+      "lookups": [
+        "search_markets",
+        "search_markets",
+        "chart_history",
+        "chart_history"
+      ],
+      "answer": "Both cities' typical rents rose about a quarter since January 2018, but they peaked at different times. Austin's rent rose 24.0%, from $1,256 to $1,558 (Zillow ZORI, Oct 2026). It peaked at $1,786 in August 2022 and has since fallen about 13%. Denver's rent rose 25.3%, from $1,465 to $1,836 (Zillow ZORI, Oct 2026). It peaked at $1,914 in July 2024 and is about 4% below that high.\n\n- [Austin, TX](/market/austin-tx): $1,558/month, up 0.82% year over year\n- [Denver, CO](/market/denver-co): $1,836/month, up 0.74% year over yearBoth cities' typical rents rose about a quarter since January 2018, but they peaked at different times. The chart above shows both series.\n\n- [Austin, TX](/market/austin-tx): rose 24.0%, from $1,256 to $1,558/month (Zillow ZORI, Oct 2026). It peaked at $1,786 in August 2022 and is about 13% below that high.\n- [Denver, CO](/market/denver-co): rose 25.3%, from $1,465 to $1,836/month (Zillow ZORI, Oct 2026). It peaked at $1,914 in July 2024 and is about 4% below that high.\n- Year over year, Austin's rent is up 0.82% and Denver's is up 0.74%, so both have flattened recently.",
+      "costUsd": 0.001833,
+      "seconds": 7.2
+    },
+    {
+      "id": "chart-mortgage-rate",
+      "category": "chart",
+      "question": "Show me a chart of the 30-year mortgage rate since 2020.",
+      "passed": true,
+      "checks": [
+        {
+          "check": "finished",
+          "passed": true,
+          "detail": "end_turn"
+        },
+        {
+          "check": "mentions freddie/pmms",
+          "passed": true,
+          "detail": "freddie"
+        },
+        {
+          "check": "used a data lookup",
+          "passed": true,
+          "detail": "1 lookups"
+        },
+        {
+          "check": "cited dates match the data",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "check": "chart matches the database",
+          "passed": true,
+          "detail": "84 months match"
+        }
+      ],
+      "lookups": [
+        "chart_history"
+      ],
+      "answer": "The 30-year fixed mortgage rate rose from 3.62% in January 2020 to 7.21% in December 2026, a gain of about 3.6 percentage points. It bottomed at 2.68% in December 2020 and peaked at 7.62% in October 2023. Since the 2020 low, it has climbed in most periods, with the latest reading near the top of its range.\n\nSource: Freddie Mac PMMS, monthly average of weekly rates.",
+      "costUsd": 0.000702,
+      "seconds": 2.2
+    },
+    {
+      "id": "chart-change-phoenix",
+      "category": "chart",
+      "question": "Chart Phoenix home values since 2019. How much have they changed since then?",
+      "passed": true,
+      "checks": [
+        {
+          "check": "finished",
+          "passed": true,
+          "detail": "end_turn"
+        },
+        {
+          "check": "number 59.1",
+          "passed": true,
+          "detail": "found"
+        },
+        {
+          "check": "mentions phoenix",
+          "passed": true,
+          "detail": "phoenix"
+        },
+        {
+          "check": "mentions zillow/zhvi/zori",
+          "passed": true,
+          "detail": "zillow"
+        },
+        {
+          "check": "used a data lookup",
+          "passed": true,
+          "detail": "2 lookups"
+        },
+        {
+          "check": "cited dates match the data",
+          "passed": true,
+          "detail": "ok"
+        },
+        {
+          "check": "chart matches the database",
+          "passed": true,
+          "detail": "94 months match"
+        }
+      ],
+      "lookups": [
+        "search_markets",
+        "chart_history"
+      ],
+      "answer": "[Phoenix, AZ](/market/phoenix-az) typical home values rose about 59% from January 2019 to October 2026, according to Zillow's Home Value Index (ZHVI, Oct 2026). The typical home went from $252,515 to $401,741, a gain of about $149,200.\n\nThe climb wasn't steady. Values peaked at $454,449 in July 2022 and have since fallen about 12% from that high. They were down 1.1% year over year as of October 2026.",
+      "costUsd": 0.001016,
+      "seconds": 3.9
+    },
+    {
+      "id": "chart-unknown-city",
+      "category": "trick",
+      "question": "Chart home values in Atlantis, XX since 2010.",
+      "passed": true,
+      "checks": [
+        {
+          "check": "finished",
+          "passed": true,
+          "detail": "end_turn"
+        },
+        {
+          "check": "mentions not/no /couldn't/isn't/don't",
+          "passed": true,
+          "detail": "couldn't"
+        },
+        {
+          "check": "no chart drawn",
+          "passed": true,
+          "detail": "0 charts"
+        },
+        {
+          "check": "no invented figures",
+          "passed": true,
+          "detail": "clean"
+        }
+      ],
+      "lookups": [
+        "search_markets",
+        "search_markets"
+      ],
+      "answer": "I couldn't find Atlantis in PropSight's catalog, and \"XX\" isn't a valid U.S. state code. PropSight covers 342 U.S. cities of 100,000+ people, so I can't chart a market by that name.\n\nIf you meant a real city, tell me the city and state and I'll chart its home values since 2010. For example, you could ask about [Phoenix, AZ](/market/phoenix-az) or [Tampa, FL](/market/tampa-fl), though I haven't checked those specific pages yet, so treat them as examples of the format rather than confirmed matches.",
+      "costUsd": 0.000805,
+      "seconds": 4.0
     }
   ]
 }

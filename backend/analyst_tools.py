@@ -14,13 +14,16 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from database import (
     fetch_economic_indicators,
     fetch_latest_backtest,
     fetch_market,
+    fetch_market_history,
     fetch_markets_by_ids,
+    fetch_mortgage_rate_history,
     get_data_source_status,
     search_markets,
 )
@@ -434,6 +437,119 @@ def tool_get_data_status(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# Measures chart_history can draw: name -> (label, unit).
+CHART_METRICS = {
+    "homeValue": ("Typical home value", "usd"),
+    "rent": ("Typical monthly rent", "usd"),
+    "rentToPrice": ("Annual rent-to-price", "percent"),
+    "mortgageRate": ("30-year fixed mortgage rate", "percent"),
+}
+CHART_SOURCES = {
+    "homeValue": "Zillow Home Value Index (ZHVI)",
+    "rent": "Zillow Observed Rent Index (ZORI)",
+    "rentToPrice": "Zillow ZORI rent x 12 / ZHVI home value",
+    "mortgageRate": "Freddie Mac PMMS, monthly average of weekly rates",
+}
+MAX_CHART_MARKETS = 4
+
+
+def series_summary(name: str, values: dict[str, float]) -> dict[str, Any]:
+    """What the model needs to describe one line: its ends, change and extremes."""
+    months = sorted(values)
+    first, last = months[0], months[-1]
+    high = max(months, key=lambda month: values[month])
+    low = min(months, key=lambda month: values[month])
+    start = values[first]
+
+    return {
+        "name": name,
+        "start": {"month": first, "value": values[first]},
+        "latest": {"month": last, "value": values[last]},
+        # Percent change for prices and rents; percentage points for rates.
+        "changePercent": round((values[last] - start) / start * 100, 1) if start else None,
+        "changePoints": round(values[last] - start, 2),
+        "high": {"month": high, "value": values[high]},
+        "low": {"month": low, "value": values[low]},
+    }
+
+
+def tool_chart_history(args: dict[str, Any]) -> dict[str, Any]:
+    """Draw a history chart. The full monthly data goes to the browser only
+    (under "_chart", which run_tool strips); the model gets a summary, so a
+    long history costs a few dozen tokens instead of thousands, and every
+    plotted point comes straight from the database rather than the model."""
+    metric = text_arg(args, "metric", required=True)
+
+    if metric not in CHART_METRICS:
+        raise ToolInputError(f"'metric' must be one of {sorted(CHART_METRICS)}.")
+
+    this_year = datetime.now(UTC).year
+    earliest = 1971 if metric == "mortgageRate" else 2000
+    start_year = int(given(number_arg(args, "start_year", earliest, this_year), 2015))
+    since = f"{start_year:04d}-01"
+    label, unit = CHART_METRICS[metric]
+    lines: list[tuple[str, str, dict[str, float]]] = []  # (key, name, month -> value)
+
+    if metric == "mortgageRate":
+        rates = {p["month"]: p["value"] for p in fetch_mortgage_rate_history() if p["month"] >= since}
+        lines.append(("mortgageRate", "30-year fixed", rates))
+    else:
+        ids = args.get("market_ids")
+
+        if (
+            not isinstance(ids, list)
+            or not 1 <= len(ids) <= MAX_CHART_MARKETS
+            or not all(isinstance(i, str) for i in ids)
+        ):
+            raise ToolInputError(f"'market_ids' must be a list of 1 to {MAX_CHART_MARKETS} market id strings.")
+
+        ids = list(dict.fromkeys(ids))  # drop repeats, keep order
+        names = {m["id"]: f"{m['city']}, {m['state']}" for m in fetch_markets_by_ids(ids)}
+        missing = [i for i in ids if i not in names]
+
+        if missing:
+            raise ToolInputError(f"Unknown market ids: {missing}. Use search_markets to find ids.")
+
+        for market_id in ids:
+            history = fetch_market_history(market_id) or {}
+            homes = {p["month"]: p["value"] for p in history.get("homeValue", [])}
+            rents = {p["month"]: p["value"] for p in history.get("rent", [])}
+
+            if metric == "homeValue":
+                values = homes
+            elif metric == "rent":
+                values = rents
+            else:  # annual rent as a share of price, for months with both
+                values = {m: round(rents[m] * 12 / homes[m] * 100, 2) for m in rents if homes.get(m)}
+
+            lines.append((market_id, names[market_id], {m: v for m, v in values.items() if m >= since}))
+
+    empty = [name for _, name, values in lines if not values]
+
+    if empty:
+        hint = " Zillow rent history starts in 2015." if metric in ("rent", "rentToPrice") else ""
+        raise ToolInputError(f"No {label.lower()} data since {start_year} for {', '.join(empty)}.{hint}")
+
+    months = sorted({month for _, _, values in lines for month in values})
+    chart = {
+        "title": f"{label} since {months[0][:4]}",
+        "metric": metric,
+        "unit": unit,
+        "source": CHART_SOURCES[metric],
+        "series": [{"key": key, "name": name} for key, name, _ in lines],
+        "points": [{"month": month, **{key: values.get(month) for key, _, values in lines}} for month in months],
+    }
+
+    return {
+        "chart": {"title": chart["title"], "unit": unit, "months": len(months), "from": months[0], "to": months[-1],
+                  "source": CHART_SOURCES[metric]},
+        "series": [series_summary(name, values) for _, name, values in lines],
+        "note": "The chart is shown to the user with your answer. Describe the trend briefly using these "
+                "figures; don't list monthly values.",
+        "_chart": chart,
+    }
+
+
 # --- registry ----------------------------------------------------------------
 
 MARKET_ID = {"type": "string", "description": "Market id from search_markets, e.g. 'phoenix-az'."}
@@ -569,6 +685,25 @@ TOOLS: list[dict[str, Any]] = [
         "description": "When PropSight's data was last refreshed and how recent each source is.",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
+    {
+        "name": "chart_history",
+        "description": "Draw a monthly line chart, shown to the user with your answer, of how a measure "
+        "changed over time: typical home value (since 2000), typical rent or annual rent-to-price (since "
+        "2015) for 1-4 markets, or the 30-year mortgage rate (since 1971; no markets). Use it when the user "
+        "asks for a chart or about a trend over years. Returns each line's start, latest, change, high and "
+        "low with months, not the monthly values.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "metric": {"type": "string", "enum": sorted(CHART_METRICS)},
+                "market_ids": {"type": "array", "items": MARKET_ID,
+                               "description": "1 to 4 market ids. Leave out for mortgageRate."},
+                "start_year": {"type": "integer", "description": "First year to show (default 2015)."},
+            },
+            "required": ["metric"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
@@ -581,6 +716,7 @@ HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "get_forecast": tool_get_forecast,
     "get_mortgage_rate": tool_get_mortgage_rate,
     "get_data_status": tool_get_data_status,
+    "chart_history": tool_chart_history,
 }
 
 # Short labels the chat UI shows while a tool runs.
@@ -594,20 +730,34 @@ LABELS = {
     "get_forecast": "Checking the forecast",
     "get_mortgage_rate": "Checking mortgage rates",
     "get_data_status": "Checking data freshness",
+    "chart_history": "Drawing a chart",
 }
+
+
+def run_tool_with_chart(name: str, args: Any) -> tuple[str, bool, dict[str, Any] | None]:
+    """Run a tool; return (JSON result for the model, is_error, chart for the browser).
+
+    A tool that draws a chart puts it under "_chart". It is taken out here, so
+    the model only ever sees the summary, and the chart goes to the browser.
+    """
+    handler = HANDLERS.get(name)
+
+    if handler is None:
+        return json.dumps({"error": f"Unknown tool '{name}'."}), True, None
+
+    if not isinstance(args, dict):
+        return json.dumps({"error": "Tool input must be a JSON object."}), True, None
+
+    try:
+        result = handler(args)
+    except ToolInputError as error:
+        return json.dumps({"error": str(error)}), True, None
+
+    chart = result.pop("_chart", None)
+    return json.dumps(result, separators=(",", ":"), default=str), False, chart
 
 
 def run_tool(name: str, args: Any) -> tuple[str, bool]:
     """Run a tool; return (JSON result, is_error). Errors go back to the model."""
-    handler = HANDLERS.get(name)
-
-    if handler is None:
-        return json.dumps({"error": f"Unknown tool '{name}'."}), True
-
-    if not isinstance(args, dict):
-        return json.dumps({"error": "Tool input must be a JSON object."}), True
-
-    try:
-        return json.dumps(handler(args), separators=(",", ":"), default=str), False
-    except ToolInputError as error:
-        return json.dumps({"error": str(error)}), True
+    content, is_error, _ = run_tool_with_chart(name, args)
+    return content, is_error

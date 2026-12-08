@@ -83,6 +83,7 @@ export const ForecastProjectionChart = ({ actual, projection }: Props) => {
             <Tooltip
               contentStyle={CHART.tooltip}
               labelStyle={CHART.tooltipLabel}
+              itemStyle={CHART.tooltipItem}
               formatter={(value, name) => [fmtUSD(Number(value)), name]}
             />
             {line('actualHomeValue', 'Home value', CHART.ink, 'home', false)}

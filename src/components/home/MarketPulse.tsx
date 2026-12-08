@@ -152,6 +152,7 @@ export function MarketPulse() {
                       cursor={{ fill: 'rgba(20,20,20,0.05)' }}
                       contentStyle={CHART.tooltip}
                       labelStyle={CHART.tooltipLabel}
+                      itemStyle={CHART.tooltipItem}
                       formatter={(value) => [`${value} cities`, 'Rent-to-price']}
                     />
                     <Bar dataKey="count" isAnimationActive={!motion.reducedMotion} animationDuration={motion.durations.chartDraw}>

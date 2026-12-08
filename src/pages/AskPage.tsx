@@ -16,12 +16,13 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
+import { AnswerChart } from '../components/charts/AnswerChart'
 import { AskMark } from '../components/layout/Navbar'
 import { StableLabel } from '../components/ui/StableLabel'
 import recordedExamples from '../data/analystExamples.json'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { fmtDay } from '../lib/format'
-import { agentApi, type AgentEvals, type AgentEvent, type AgentStatus, type ChatTurn } from '../services/agentApi'
+import { agentApi, type AgentEvals, type AgentEvent, type AgentStatus, type AnalystChart, type ChatTurn } from '../services/agentApi'
 import { ApiError } from '../services/apiClient'
 
 /* Types ----------------------------------------------------------------- */
@@ -38,10 +39,12 @@ type ToolPart = {
   result?: string
 }
 type TextPart = { kind: 'text'; text: string }
+/** A chart drawn by the chart_history lookup with the same id. */
+type ChartPart = { kind: 'chart'; id: string; chart: AnalystChart }
 
 type AssistantTurn = {
   role: 'assistant'
-  parts: Array<ToolPart | TextPart>
+  parts: Array<ToolPart | TextPart | ChartPart>
   error?: string
   costUsd?: number
   done: boolean
@@ -54,8 +57,11 @@ type Turn = { role: 'user'; text: string } | AssistantTurn
 type RecordedExample = {
   question: string
   costUsd: number
+  /** When this answer was recorded; older files only date the whole set. */
+  recordedAt?: string
   parts: Array<
     | TextPart
+    | ChartPart
     | { kind: 'tool'; id: string; name: string; label: string; input: Record<string, unknown>; ok: boolean; result?: string | null }
   >
 }
@@ -67,7 +73,7 @@ const STORAGE_KEY = 'propsight.ask.conversation'
 // Keep in step with QUESTIONS in backend/record_examples.py.
 const STARTERS = [
   { code: 'Q-01', tag: 'Deals', text: 'Which 5 cities cash-flow best right now with 25% down?' },
-  { code: 'Q-02', tag: 'Compare', text: 'Compare Austin, Dallas, and San Antonio for a rental investor.' },
+  { code: 'Q-02', tag: 'Chart', text: 'Chart rents in Austin, Dallas and San Antonio since 2015.' },
   { code: 'Q-03', tag: 'Forecast', text: "What's the 3-month forecast for Phoenix, and how accurate has it been?" },
   { code: 'Q-04', tag: 'Affordability', text: 'Where in Florida are renters most cost-burdened?' },
 ]
@@ -120,6 +126,8 @@ const answerText = (turn: AssistantTurn) =>
     .join('')
 
 const toolParts = (turn: AssistantTurn) => turn.parts.filter((part): part is ToolPart => part.kind === 'tool')
+
+const chartParts = (turn: AssistantTurn) => turn.parts.filter((part): part is ChartPart => part.kind === 'chart')
 
 const markdownComponents: Components = {
   a: ({ href, children }) =>
@@ -233,6 +241,9 @@ export const AskPage = () => {
           ),
         }))
         break
+      case 'chart':
+        updateAnswer((turn) => ({ parts: [...turn.parts, { kind: 'chart', id: event.id, chart: event.chart }] }))
+        break
       case 'error':
         updateAnswer(() => ({ error: event.message }))
         break
@@ -302,9 +313,9 @@ export const AskPage = () => {
         role: 'assistant',
         done: true,
         costUsd: example.costUsd,
-        recordedAt: RECORDED.recordedAt ?? undefined,
+        recordedAt: example.recordedAt ?? RECORDED.recordedAt ?? undefined,
         parts: example.parts.map((part) =>
-          part.kind === 'text'
+          part.kind === 'text' || part.kind === 'chart'
             ? part
             : {
                 kind: 'tool',
@@ -691,6 +702,7 @@ function AnalystTurn({ turn }: { turn: AssistantTurn }) {
   const [showLookups, setShowLookups] = useState(true)
   const [copied, setCopied] = useState(false)
   const lookups = toolParts(turn)
+  const charts = chartParts(turn)
   const text = answerText(turn)
   const failed = lookups.filter((part) => part.state === 'error').length
   const running = lookups.some((part) => part.state === 'running')
@@ -753,6 +765,10 @@ function AnalystTurn({ turn }: { turn: AssistantTurn }) {
           ) : null}
         </div>
       ) : null}
+
+      {charts.map((part) => (
+        <AnswerChart key={part.id} chart={part.chart} />
+      ))}
 
       {text ? (
         <article className="border border-ps-ink bg-ps-field p-5 text-[17px] leading-[1.65] text-ps-ink-2 md:p-7">

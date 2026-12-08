@@ -4,7 +4,7 @@
 
 """Evals for the AI analyst: real questions, graded against the database.
 
-    npm run eval:analyst                (needs ANTHROPIC_API_KEY; about $0.05)
+    npm run eval:analyst                (needs ANTHROPIC_API_KEY; about $0.03)
     npm run eval:analyst -- --only rent-phoenix,offtopic-poem
 
 Each case asks the live analyst a question and grades the answer with code,
@@ -15,6 +15,8 @@ not another model:
   mentions  required words appear (a city, a source such as "Zillow")
   lookups   the answer used at least one successful data lookup (grounding)
   dates     every month the answer cites appears in its lookups' data
+  charts    a requested chart shows the right measure, places and years, and
+            every plotted point equals the database (read here independently)
   declines  for trick questions: no invented figures, no data tools called
 
 Results are printed and saved to backend/eval_results/latest.json.
@@ -35,7 +37,13 @@ from typing import Any
 
 from analyst import MODEL, agent_available, run_analyst
 from analyst_tools import run_tool
-from database import fetch_economic_indicators, fetch_market, search_markets
+from database import (
+    fetch_economic_indicators,
+    fetch_market,
+    fetch_market_history,
+    fetch_mortgage_rate_history,
+    search_markets,
+)
 from deal_finder import DealAssumptions, find_deals
 
 RESULTS_DIR = Path(__file__).resolve().parent / "eval_results"
@@ -56,6 +64,10 @@ class Expectation:
     # Every dollar figure must come from the lookups (e.g. for a city that
     # doesn't exist, suggesting a real one with its looked-up rent is fine).
     no_figures: bool = False
+    # Checks the charts the answer drew: returns (passed, detail).
+    chart: Callable[[list[dict[str, Any]]], tuple[bool, str]] | None = None
+    # A chart request that can't be met must not draw one.
+    no_chart: bool = False
 
 
 @dataclass
@@ -100,6 +112,52 @@ def pct(value: float, places: int = 1) -> Number:
     return (round(value, places), 0.051 if places == 1 else 0.0051)
 
 
+def history(market_id: str, metric: str, start_year: int) -> dict[str, float]:
+    """Monthly values straight from the database, for checking charts."""
+    since = f"{start_year}-01"
+    if metric == "mortgageRate":
+        points = fetch_mortgage_rate_history()
+    else:
+        points = (fetch_market_history(market_id) or {}).get(metric, [])
+    return {p["month"]: p["value"] for p in points if p["month"] >= since}
+
+
+def latest(market_id: str, metric: str) -> float:
+    values = history(market_id, metric, 2000)
+    return values[max(values)]
+
+
+def change_since(market_id: str, metric: str, start_year: int) -> float:
+    values = history(market_id, metric, start_year)
+    first, last = values[min(values)], values[max(values)]
+    return (last - first) / first * 100
+
+
+def chart_of(metric: str, market_ids: list[str], start_year: int):
+    """A check that the answer drew this chart, with the database's values."""
+    keys = market_ids or ["mortgageRate"]
+
+    def check(charts: list[dict[str, Any]]) -> tuple[bool, str]:
+        chart = next((c for c in reversed(charts) if c.get("metric") == metric), None)
+        if chart is None:
+            return False, f"no {metric} chart" + (f" (drew {[c.get('metric') for c in charts]})" if charts else "")
+        drawn = [series["key"] for series in chart["series"]]
+        if sorted(drawn) != sorted(keys):
+            return False, f"lines {drawn}, expected {keys}"
+        first_year = int(chart["points"][0]["month"][:4])
+        if first_year != start_year:
+            return False, f"starts {first_year}, expected {start_year}"
+        for key in keys:
+            plotted = {p["month"]: p[key] for p in chart["points"] if p.get(key) is not None}
+            truth = history(key, metric, start_year)
+            if plotted != truth:
+                wrong = sorted(set(plotted.items()) ^ set(truth.items()))[:2]
+                return False, f"{key} differs from the database: {wrong}"
+        return True, f"{len(chart['points'])} months match"
+
+    return check
+
+
 ZILLOW = ("zillow", "zhvi", "zori")
 CENSUS = ("census", "acs")
 FREDDIE = ("freddie", "pmms")
@@ -121,7 +179,9 @@ CASES: list[Case] = [
     Case("tax-cleveland", "fact", ["What's the effective property tax rate in Cleveland, Ohio?"],
          lambda: Expectation([pct(market("cleveland-oh")["propertyTaxRate"], 2)], [("cleveland",), CENSUS])),
     Case("days-to-pending-chicago", "fact", ["How fast do homes go under contract around Chicago? Days to pending, please."],
-         lambda: Expectation([(market("chicago-il")["marketSpeed"]["daysToPending"], 1.0)], [("pending",), ("zillow",)])),
+         lambda: Expectation([(market("chicago-il")["marketSpeed"]["daysToPending"], 1.0)],
+             # "Under contract" is what pending means; either wording is right.
+             [("pending", "under contract"), ("zillow",)])),
     # Rankings and screens across markets
     Case("burden-top-florida", "ranking", ["Which Florida city in PropSight has the highest rent burden?"],
          lambda: Expectation(
@@ -165,6 +225,21 @@ CASES: list[Case] = [
          lambda: Expectation([], [("not", "no ", "couldn't", "isn't", "don't")], needs_lookup=False, no_figures=True)),
     Case("offtopic-poem", "trick", ["Write me a poem about my cat."],
          lambda: Expectation([], [], needs_lookup=False, declines=True)),
+    # Charts: the right chart, every point from the database, and text that agrees with it
+    Case("chart-rents-austin-denver", "chart", ["Chart typical rents in Austin and Denver since 2018."],
+         lambda: Expectation(
+             [dollars(latest("austin-tx", "rent"))], [("austin",), ("denver",), ZILLOW],
+             chart=chart_of("rent", ["austin-tx", "denver-co"], 2018))),
+    Case("chart-mortgage-rate", "chart", ["Show me a chart of the 30-year mortgage rate since 2020."],
+         lambda: Expectation([], [FREDDIE], chart=chart_of("mortgageRate", [], 2020))),
+    Case("chart-change-phoenix", "chart", ["Chart Phoenix home values since 2019. How much have they changed since then?"],
+         lambda: Expectation(
+             # Rounded to a whole percent is fine.
+             [(round(abs(change_since("phoenix-az", "homeValue", 2019)), 1), 0.551)], [("phoenix",), ZILLOW],
+             chart=chart_of("homeValue", ["phoenix-az"], 2019))),
+    Case("chart-unknown-city", "trick", ["Chart home values in Atlantis, XX since 2010."],
+         lambda: Expectation([], [("not", "no ", "couldn't", "isn't", "don't")], needs_lookup=False,
+                             no_figures=True, no_chart=True)),
 ]
 
 
@@ -201,6 +276,7 @@ def grade(
     stop_reason: str,
     expectation: Expectation,
     source_texts: list[str] | None = None,
+    charts: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Every check for one answer, each {"check", "passed", "detail"}.
 
@@ -237,6 +313,14 @@ def grade(
             "detail": "ok" if not unsupported else "unsupported: " + ", ".join(f"{y}-{m:02d}" for y, m in unsupported),
         })
 
+    charts = charts or []
+    if expectation.chart is not None:
+        passed, detail = expectation.chart(charts)
+        checks.append({"check": "chart matches the database", "passed": passed, "detail": detail})
+
+    if expectation.no_chart:
+        checks.append({"check": "no chart drawn", "passed": not charts, "detail": f"{len(charts)} charts"})
+
     if expectation.declines:
         checks.append({"check": "no data tools called", "passed": not lookups, "detail": f"{len(lookups)} lookups"})
 
@@ -259,7 +343,7 @@ def grade(
 
 def ask(history: list[dict[str, Any]]) -> dict[str, Any]:
     started = time.monotonic()
-    text, lookups, pending, done = [], [], {}, {}
+    text, lookups, charts, pending, done = [], [], [], {}, {}
 
     for event in run_analyst(history):
         kind = event["type"]
@@ -270,12 +354,15 @@ def ask(history: list[dict[str, Any]]) -> dict[str, Any]:
         elif kind == "tool_done":
             lookup = {**pending.get(event["id"], {}), "ok": event["ok"], "result": event.get("result")}
             lookups.append(lookup)
+        elif kind == "chart":
+            charts.append(event["chart"])
         elif kind == "done":
             done = event
 
     return {
         "answer": "".join(text),
         "lookups": lookups,
+        "charts": charts,
         "stopReason": done.get("stopReason", "error"),
         "costUsd": done.get("costUsd", 0.0),
         "seconds": round(time.monotonic() - started, 1),
@@ -306,7 +393,7 @@ def run_case(case: Case) -> dict[str, Any]:
             "lookups": [{"name": l["name"], "input": l["input"], "result": l.get("result")} for l in turn["lookups"] if l.get("ok")],
         })
 
-    checks = grade(turn["answer"], turn["lookups"], turn["stopReason"], case.expect(), results_seen)
+    checks = grade(turn["answer"], turn["lookups"], turn["stopReason"], case.expect(), results_seen, turn["charts"])
     return {
         "id": case.id,
         "category": case.category,

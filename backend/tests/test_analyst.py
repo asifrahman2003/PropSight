@@ -20,8 +20,9 @@ import httpx2  # noqa: E402
 
 import analyst  # noqa: E402
 from analyst import MAX_TOOL_CALLS, MAX_TOOL_ROUNDS, cost_usd, run_analyst  # noqa: E402
-from analyst_tools import run_tool  # noqa: E402
-from database import seed_database  # noqa: E402
+from analyst_tools import run_tool, run_tool_with_chart  # noqa: E402
+from database import seed_database, upsert_source_observations  # noqa: E402
+from ingestion.models import SourceObservation  # noqa: E402
 from market_seed import MARKET_SEED  # noqa: E402
 from tests.support import use_fresh_database  # noqa: E402
 
@@ -227,6 +228,111 @@ class AnalystTestCase(unittest.TestCase):
         # 2,000 x $0.10 + 400 x $0.50 + 6,000 x $0.01, per million tokens
         self.assertAlmostEqual(done["costUsd"], 0.00046)
         self.assertEqual(cost_usd({"input": 0, "output": 0, "cache_write": 0, "cache_read": 0}), 0)
+
+
+def load_history() -> None:
+    """A little Zillow history for Phoenix and two weeks of mortgage rates."""
+    observations = [
+        SourceObservation("zillow", metric, "1", "Phoenix", "city", "AZ", day, value)
+        for metric, day, value in [
+            ("zhvi", "2019-01-31", 250_000), ("zhvi", "2020-01-31", 300_000), ("zhvi", "2021-01-31", 400_000),
+            ("zori", "2019-01-31", 1_250), ("zori", "2020-01-31", 1_500), ("zori", "2021-01-31", 1_600),
+        ]
+    ] + [
+        SourceObservation("fred", "mortgageRate30", "US", "United States", "country", "US", day, value)
+        for day, value in [("2021-01-07", 2.65), ("2021-01-14", 2.79)]
+    ]
+    upsert_source_observations(observations)
+
+
+class ChartToolTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.reset_database = use_fresh_database()
+        seed_database(MARKET_SEED)
+        load_history()
+
+    def tearDown(self) -> None:
+        self.reset_database()
+
+    def test_the_model_gets_a_summary_and_the_browser_gets_the_chart(self) -> None:
+        content, is_error, chart = run_tool_with_chart(
+            "chart_history", {"metric": "homeValue", "market_ids": ["phoenix-az"], "start_year": 2020}
+        )
+        summary = json.loads(content)
+
+        self.assertFalse(is_error)
+        self.assertNotIn("_chart", summary)
+        self.assertNotIn("points", content)  # no monthly values in the model's copy
+        line = summary["series"][0]
+        self.assertEqual(line["start"], {"month": "2020-01", "value": 300_000})
+        self.assertEqual(line["latest"], {"month": "2021-01", "value": 400_000})
+        self.assertEqual(line["changePercent"], 33.3)
+        self.assertEqual(chart["series"], [{"key": "phoenix-az", "name": "Phoenix, AZ"}])
+        self.assertEqual(chart["points"], [
+            {"month": "2020-01", "phoenix-az": 300_000},
+            {"month": "2021-01", "phoenix-az": 400_000},
+        ])
+        # run_tool, used everywhere else, drops the chart the same way.
+        self.assertEqual(run_tool("chart_history", {"metric": "homeValue", "market_ids": ["phoenix-az"],
+                                                    "start_year": 2020})[0], content)
+
+    def test_rent_to_price_and_mortgage_rate(self) -> None:
+        _, _, ratio = run_tool_with_chart("chart_history", {"metric": "rentToPrice", "market_ids": ["phoenix-az"],
+                                                           "start_year": 2019})
+        _, _, rate = run_tool_with_chart("chart_history", {"metric": "mortgageRate", "start_year": 2021})
+
+        self.assertEqual(ratio["points"][0], {"month": "2019-01", "phoenix-az": 6.0})  # 1,250 x 12 / 250,000
+        self.assertEqual(ratio["unit"], "percent")
+        self.assertEqual(rate["points"], [{"month": "2021-01", "mortgageRate": 2.72}])  # monthly average
+
+    def test_bad_requests_are_errors_for_the_model(self) -> None:
+        cases = [
+            {"metric": "vibes", "market_ids": ["phoenix-az"]},
+            {"metric": "rent"},
+            {"metric": "rent", "market_ids": ["phoenix-az"] * 5},
+            {"metric": "rent", "market_ids": ["atlantis-xx"]},
+            {"metric": "rent", "market_ids": ["phoenix-az"], "start_year": 1990},
+            {"metric": "rent", "market_ids": ["tucson-az"]},  # no history loaded
+        ]
+
+        for args in cases:
+            with self.subTest(args=args):
+                content, is_error, chart = run_tool_with_chart("chart_history", args)
+                self.assertTrue(is_error)
+                self.assertIsNone(chart)
+                self.assertIn("error", json.loads(content))
+
+        content, _, _ = run_tool_with_chart("chart_history", {"metric": "rent", "market_ids": ["tucson-az"]})
+        self.assertIn("starts in 2015", content)
+
+    def test_the_analyst_streams_the_chart_after_its_lookup(self) -> None:
+        client = FakeClient(
+            reply(tool_block("t1", "chart_history", {"metric": "rent", "market_ids": ["phoenix-az"],
+                                                     "start_year": 2019}), stop="tool_use"),
+            reply(text_block("Phoenix rent rose 28%.")),
+        )
+        events = list(run_analyst(QUESTION, client))
+
+        self.assertEqual([e["type"] for e in events], ["tool", "tool_done", "chart", "text", "done"])
+        self.assertEqual(events[0]["label"], "Drawing a chart")
+        self.assertEqual(events[2]["id"], "t1")
+        self.assertEqual(len(events[2]["chart"]["points"]), 3)
+        sent_back = client.requests[1]["messages"][2]["content"][0]["content"]
+        self.assertNotIn("points", sent_back)
+
+    def test_recorded_examples_keep_charts(self) -> None:
+        from record_examples import record
+
+        client = FakeClient(
+            reply(tool_block("t1", "chart_history", {"metric": "rent", "market_ids": ["phoenix-az"],
+                                                     "start_year": 2019}), stop="tool_use"),
+            reply(text_block("Up 28%.")),
+        )
+        example = record("Chart Phoenix rent", client)
+
+        self.assertEqual([part["kind"] for part in example["parts"]], ["tool", "chart", "text"])
+        self.assertEqual(example["parts"][1]["chart"]["metric"], "rent")
+        self.assertIn("recordedAt", example)
 
 
 class AnalystToolsTestCase(unittest.TestCase):

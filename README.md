@@ -18,10 +18,11 @@ mortgage rate, and ask questions answered only from the underlying data.
   estimates, and the Freddie Mac 30-year mortgage rate (back to 1971): about 246,000
   observations. A scheduled GitHub Actions job downloads and quality-checks them, and
   writes nothing unless every check passes, so a bad file never reaches the site.
-- **An AI analyst with visible grounding.** Claude Haiku 5.5 answers through nine
+- **An AI analyst with visible grounding.** Claude Haiku 5.5 answers through ten
   data tools; every figure is cited with its source and date, and each lookup is shown
-  as it runs. An eval suite of 20 questions graded against the database scores
-  **20/20** (see [AI analyst evals](#ai-analyst-evals)).
+  as it runs, and charts are drawn from the database inside the answer. An eval suite
+  of 24 questions graded against the database scores **24/24** (see
+  [AI analyst evals](#ai-analyst-evals)).
 - **A forecast that is measured, not just shown.** Every 3-month forecast is
   backtested against what actually happened and compared with a naive "no change"
   guess; the results are published on the site.
@@ -106,7 +107,7 @@ PropSight has three running parts that share one database:
 
 1. The browser sends the question to `POST /agent/chat`. The API checks the
    visitor's daily allowance (by account, or by a hashed IP for guests).
-2. `analyst.py` sends the question to Claude with nine tool definitions.
+2. `analyst.py` sends the question to Claude with ten tool definitions.
 3. When Claude asks for a tool, the server runs it against the database. The
    tools call the same functions the rest of the API uses, so the analyst sees
    exactly the data the site shows.
@@ -194,7 +195,7 @@ backend/
   quality.py          checks a refresh must pass before writing
   refresh_data.py     weekly refresh: download, check, promote
   analyst.py          AI analyst loop (Claude tool use, streamed)
-  analyst_tools.py    the nine data tools the analyst can call
+  analyst_tools.py    the ten data tools the analyst can call, including charts
   evals.py            AI analyst evals graded against the database
   ingestion/          one parser per data source
   tests/              113 tests (SQLite locally, SQLite and Postgres in CI)
@@ -310,8 +311,14 @@ over server-sent events, with each tool call shown as it happens.
 - **Tools** ([backend/analyst_tools.py](backend/analyst_tools.py)) wrap existing
   app functions: search and rank markets, market detail, compare, Deal Finder,
   an investment scenario, forecast with backtested accuracy, the mortgage rate,
-  and data freshness. Each returns compact JSON with a source and date for
-  every figure, and validates its own input.
+  data freshness, and charts. Each returns compact JSON with a source and date
+  for every figure, and validates its own input.
+- **Charts:** `chart_history` draws home values, rents, rent-to-price or the
+  mortgage rate over time for up to four cities, inside the answer. The model
+  only chooses what to chart; the server reads every point from the database
+  and sends the full series straight to the browser, while the model gets a
+  short summary (start, latest, change, high, low). So a plotted value can't be
+  invented, and a ten-year chart costs the model a few hundred tokens, not thousands.
 - **Grounding:** the system prompt requires every number to come from a tool
   result and to be cited; tool results are treated as data, not instructions.
 - **Cost control:** Claude Haiku 5.5 with prompt caching (about $0.002 per
@@ -326,7 +333,7 @@ over server-sent events, with each tool call shown as it happens.
 
 ### AI analyst evals
 
-`npm run eval:analyst` ([backend/evals.py](backend/evals.py)) asks the live analyst 20
+`npm run eval:analyst` ([backend/evals.py](backend/evals.py)) asks the live analyst 24
 questions and grades each answer with code, not another model. Expected values are read
 from the database at run time, so the suite stays valid after each weekly refresh.
 
@@ -338,10 +345,11 @@ from the database at run time, so the suite stays valid after each weekly refres
 | Every month cited appears in the lookup data | Wrong dates on right figures |
 | Follow-up: "Where did that number come from?" | Lost provenance across turns |
 | Trick questions decline; any dollar figure must come from a lookup | Hallucinated cities, off-topic requests |
+| Charts show the asked-for measure, cities and years, and every point equals the database | Wrong or misleading charts |
 
-Latest run: **20/20 passed** (facts 10/10, rankings 2/2, screens 2/2, forecast,
-comparison, calculation and follow-up 1/1 each, trick questions 2/2) for about $0.02 in
-API cost. Results are saved to `backend/eval_results/latest.json` and shown on the
+Latest run: **24/24 passed** (facts 10/10, charts 3/3, rankings 2/2, screens 2/2,
+forecast, comparison, calculation and follow-up 1/1 each, trick questions 3/3) for about
+$0.03 in API cost. Results are saved to `backend/eval_results/latest.json` and shown on the
 site's Methodology page.
 
 The date check came from reading an early run: one answer dated October's Zillow

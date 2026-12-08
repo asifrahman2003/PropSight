@@ -1,8 +1,9 @@
 {
-  "recordedAt": "2026-12-04",
+  "recordedAt": "2026-12-08",
   "model": "claude-haiku-5-5",
   "examples": [
     {
+      "recordedAt": "2026-12-04",
       "question": "Which 5 cities cash-flow best right now with 25% down?",
       "parts": [
         {
@@ -59,11 +60,11 @@
       "costUsd": 0.001943
     },
     {
-      "question": "Compare Austin, Dallas, and San Antonio for a rental investor.",
+      "question": "Chart rents in Austin, Dallas and San Antonio since 2015.",
       "parts": [
         {
           "kind": "tool",
-          "id": "toolu_01BbbKdZEaqyYazNDFqS1mcs",
+          "id": "toolu_01YLfTNHZRCwPx1QpfPrxtTR",
           "name": "search_markets",
           "label": "Searching markets",
           "input": {
@@ -76,7 +77,7 @@
         },
         {
           "kind": "tool",
-          "id": "toolu_018EZuL26P1F3vJ9hoqzwJy7",
+          "id": "toolu_0149Hc37X14LLarQxWe6Gfog",
           "name": "search_markets",
           "label": "Searching markets",
           "input": {
@@ -89,7 +90,7 @@
         },
         {
           "kind": "tool",
-          "id": "toolu_01ChqnnhqT8dXdeexRBFYZhb",
+          "id": "toolu_012z3XEUeSv5jTuPiSAe3L9o",
           "name": "search_markets",
           "label": "Searching markets",
           "input": {
@@ -102,78 +103,909 @@
         },
         {
           "kind": "tool",
-          "id": "toolu_01TfLbLTwu9WxLXYoWcv8Lrx",
-          "name": "find_deals",
-          "label": "Ranking deals",
+          "id": "toolu_01Q7S3qE3HZmWzqqRPBRmPKE",
+          "name": "chart_history",
+          "label": "Drawing a chart",
           "input": {
-            "state": "TX",
-            "limit": 10
+            "metric": "rent",
+            "market_ids": [
+              "austin-tx",
+              "dallas-tx",
+              "san-antonio-tx"
+            ],
+            "start_year": 2015
           },
           "ok": true,
-          "result": "{\"assumptions\":{\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"insurance_percent\":0.5,\"maintenance_percent\":8.0,\"mortgageRateSource\":\"Freddie Mac PMMS, week of 2026-12-03\",\"note\":\"Typical home bought at typical price, rented at typical rent (Zillow); city's own Census vacancy and property tax; 30-year fixed; cash needed is the down payment only.\"},\"dataSources\":{\"prices\":\"Zillow Research ZHVI, 2026-10\",\"rents\":\"Zillow Research ZORI, 2026-10\",\"vacancy\":\"U.S. Census ACS, 2020-2024\",\"propertyTax\":\"Derived from U.S. Census ACS 1-year, 2025\"},\"marketsConsidered\":44,\"matches\":44,\"cashFlowPositive\":2,\"deals\":[{\"id\":\"abilene-tx\",\"name\":\"Abilene, TX\",\"price\":224960,\"monthlyRent\":1953,\"vacancyPercent\":3.08,\"propertyTaxRatePercent\":0.99,\"estimatedInputs\":[],\"monthlyCashFlow\":234.45,\"cashOnCashPercent\":6.25,\"capRatePercent\":7.77,\"cashNeeded\":44992.0,\"highlights\":[\"Cash flows at these assumptions\",\"Rents up 25.9% year over year\",\"Tight rental market (3.1% vacancy)\",\"Unusual data; see market page\"]},{\"id\":\"brownsville-tx\",\"name\":\"Brownsville, TX\",\"price\":192242,\"monthlyRent\":1657,\"vacancyPercent\":5.06,\"propertyTaxRatePercent\":1.35,\"estimatedInputs\":[],\"monthlyCashFlow\":99.29,\"cashOnCashPercent\":3.1,\"capRatePercent\":7.14,\"cashNeeded\":38448.4,\"highlights\":[\"Cash flows at these assumptions\",\"Rents up 6.7% year over year\"]},{\"id\":\"beaumont-tx\",\"name\":\"Beaumont, TX\",\"price\":172261,\"monthlyRent\":1273,\"vacancyPercent\":7.04,\"propertyTaxRatePercent\":1.28,\"estimatedInputs\":[],\"monthlyCashFlow\":-110.32,\"cashOnCashPercent\":-3.84,\"capRatePercent\":5.75,\"cashNeeded\":34452.2,\"highlights\":[]},{\"id\":\"waco-tx\",\"name\":\"Waco, TX\",\"price\":191915,\"monthlyRent\":1360,\"vacancyPercent\":4.67,\"propertyTaxRatePercent\":1.32,\"estimatedInputs\":[],\"monthlyCashFlow\":-146.59,\"cashOnCashPercent\":-4.58,\"capRatePercent\":5.61,\"cashNeeded\":38383.0,\"highlights\":[\"Tight rental market (4.7% vacancy)\"]},{\"id\":\"wichita-falls-tx\",\"name\":\"Wichita Falls, TX\",\"price\":172412,\"monthlyRent\":1286,\"vacancyPercent\":10.8,\"propertyTaxRatePercent\":1.54,\"estimatedInputs\":[],\"monthlyCashFlow\":-186.04,\"cashOnCashPercent\":-6.47,\"capRatePercent\":5.23,\"cashNeeded\":34482.4,\"highlights\":[\"Rents up 9.2% year over year\",\"Loose rental market (10.8% vacancy)\"]},{\"id\":\"odessa-tx\",\"name\":\"Odessa, TX\",\"price\":248281,\"monthlyRent\":1545,\"vacancyPercent\":5.27,\"propertyTaxRatePercent\":1.23,\"estimatedInputs\":[],\"monthlyCashFlow\":-367.52,\"cashOnCashPercent\":-8.88,\"capRatePercent\":4.75,\"cashNeeded\":49656.2,\"highlights\":[\"Rents down 0.2% year over year\"]},{\"id\":\"corpus-christi-tx\",\"name\":\"Corpus Christi, TX\",\"price\":218715,\"monthlyRent\":1450,\"vacancyPercent\":9.56,\"propertyTaxRatePercent\":1.35,\"estimatedInputs\":[],\"monthlyCashFlow\":-330.74,\"cashOnCashPercent\":-9.07,\"capRatePercent\":4.71,\"cashNeeded\":43743.0,\"highlights\":[\"Loose rental market (9.6% vacancy)\"]},{\"id\":\"san-angelo-tx\",\"name\":\"San Angelo, TX\",\"price\":206978,\"monthlyRent\":1287,\"vacancyPercent\":8.2,\"propertyTaxRatePercent\":1.25,\"estimatedInputs\":[],\"monthlyCashFlow\":-348.4,\"cashOnCashPercent\":-10.1,\"capRatePercent\":4.5,\"cashNeeded\":41395.6,\"highlights\":[\"Rents up 5.8% year over year\"]},{\"id\":\"amarillo-tx\",\"name\":\"Amarillo, TX\",\"price\":209084,\"monthlyRent\":1342,\"vacancyPercent\":11.48,\"propertyTaxRatePercent\":1.28,\"estimatedInputs\":[],\"monthlyCashFlow\":-366.03,\"cashOnCashPercent\":-10.5,\"capRatePercent\":4.42,\"cashNeeded\":41816.8,\"highlights\":[\"Rents up 8.2% year over year\",\"Loose rental market (11.5% vacancy)\"]},{\"id\":\"lubbock-tx\",\"name\":\"Lubbock, TX\",\"price\":208823,\"monthlyRent\":1257,\"vacancyPercent\":7.85,\"propertyTaxRatePercent\":1.27,\"estimatedInputs\":[],\"monthlyCashFlow\":-385.34,\"cashOnCashPercent\":-11.07,\"capRatePercent\":4.31,\"cashNeeded\":41764.6,\"highlights\":[]}]}"
+          "result": "{\"chart\":{\"title\":\"Typical monthly rent since 2015\",\"unit\":\"usd\",\"months\":142,\"from\":\"2015-01\",\"to\":\"2026-10\",\"source\":\"Zillow Observed Rent Index (ZORI)\"},\"series\":[{\"name\":\"Austin, TX\",\"start\":{\"month\":\"2015-01\",\"value\":1145},\"latest\":{\"month\":\"2026-10\",\"value\":1558},\"changePercent\":36.1,\"changePoints\":413,\"high\":{\"month\":\"2022-08\",\"value\":1786},\"low\":{\"month\":\"2015-01\",\"value\":1145}},{\"name\":\"Dallas, TX\",\"start\":{\"month\":\"2015-01\",\"value\":1003},\"latest\":{\"month\":\"2026-10\",\"value\":1581},\"changePercent\":57.6,\"changePoints\":578,\"high\":{\"month\":\"2022-08\",\"value\":1622},\"low\":{\"month\":\"2015-01\",\"value\":1003}},{\"name\":\"San Antonio, TX\",\"start\":{\"month\":\"2015-01\",\"value\":994},\"latest\":{\"month\":\"2026-10\",\"value\":1377},\"changePercent\":38.5,\"changePoints\":383,\"high\":{\"month\":\"2022-08\",\"value\":1437},\"low\":{\"month\":\"2015-01\",\"value\":994}}],\"note\":\"The chart is shown to the user with your answer. Describe the trend briefly using these figures; don't list monthly values.\"}"
         },
         {
-          "kind": "tool",
-          "id": "toolu_01Fs9RQsFDrFSpt21dspnQzF",
-          "name": "run_investment_scenario",
-          "label": "Running the numbers",
-          "input": {
-            "purchase_price": 488880,
-            "monthly_rent": 1558,
-            "down_payment_percent": 20,
-            "mortgage_rate_percent": 7.21,
-            "annual_property_tax": 7090.76,
-            "annual_insurance": 2444.4,
-            "vacancy_percent": 4.47,
-            "maintenance_percent": 8
-          },
-          "ok": true,
-          "result": "{\"inputs\":{\"purchase_price\":488880.0,\"rent_monthly\":1558.0,\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"property_tax_annual\":7090.76,\"insurance_annual\":2444.4,\"maintenance_percent\":8.0,\"vacancy_percent\":4.47},\"results\":{\"monthlyCashFlow\":-2088.3,\"capRate\":1.4,\"grossRentMultiplier\":26.15,\"cashOnCashReturn\":-25.63,\"monthlyMortgagePayment\":2657.42,\"monthlyNOI\":569.12,\"downPayment\":97776.0},\"method\":\"Same formulas as the PropSight calculator; 30-year fixed loan.\"}"
-        },
-        {
-          "kind": "tool",
-          "id": "toolu_0164koPiACei3J2MsxVjjfpj",
-          "name": "run_investment_scenario",
-          "label": "Running the numbers",
-          "input": {
-            "purchase_price": 302485,
-            "monthly_rent": 1581,
-            "down_payment_percent": 20,
-            "mortgage_rate_percent": 7.21,
-            "annual_property_tax": 4386.03,
-            "annual_insurance": 1512.43,
-            "vacancy_percent": 10.11,
-            "maintenance_percent": 8
-          },
-          "ok": true,
-          "result": "{\"inputs\":{\"purchase_price\":302485.0,\"rent_monthly\":1581.0,\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"property_tax_annual\":4386.03,\"insurance_annual\":1512.43,\"maintenance_percent\":8.0,\"vacancy_percent\":10.11},\"results\":{\"monthlyCashFlow\":-841.08,\"capRate\":3.19,\"grossRentMultiplier\":15.94,\"cashOnCashReturn\":-16.68,\"monthlyMortgagePayment\":1644.22,\"monthlyNOI\":803.14,\"downPayment\":60497.0},\"method\":\"Same formulas as the PropSight calculator; 30-year fixed loan.\"}"
-        },
-        {
-          "kind": "tool",
-          "id": "toolu_014apD5xM9dVGz4e5dk2WrqJ",
-          "name": "run_investment_scenario",
-          "label": "Running the numbers",
-          "input": {
-            "purchase_price": 243796,
-            "monthly_rent": 1377,
-            "down_payment_percent": 20,
-            "mortgage_rate_percent": 7.21,
-            "annual_property_tax": 3510.66,
-            "annual_insurance": 1218.98,
-            "vacancy_percent": 8.81,
-            "maintenance_percent": 8
-          },
-          "ok": true,
-          "result": "{\"inputs\":{\"purchase_price\":243796.0,\"rent_monthly\":1377.0,\"down_payment_percent\":20.0,\"mortgage_rate_percent\":7.21,\"property_tax_annual\":3510.66,\"insurance_annual\":1218.98,\"maintenance_percent\":8.0,\"vacancy_percent\":8.81},\"results\":{\"monthlyCashFlow\":-573.82,\"capRate\":3.7,\"grossRentMultiplier\":14.75,\"cashOnCashReturn\":-14.12,\"monthlyMortgagePayment\":1325.21,\"monthlyNOI\":751.39,\"downPayment\":48759.2},\"method\":\"Same formulas as the PropSight calculator; 30-year fixed loan.\"}"
+          "kind": "chart",
+          "id": "toolu_01Q7S3qE3HZmWzqqRPBRmPKE",
+          "chart": {
+            "title": "Typical monthly rent since 2015",
+            "metric": "rent",
+            "unit": "usd",
+            "source": "Zillow Observed Rent Index (ZORI)",
+            "series": [
+              {
+                "key": "austin-tx",
+                "name": "Austin, TX"
+              },
+              {
+                "key": "dallas-tx",
+                "name": "Dallas, TX"
+              },
+              {
+                "key": "san-antonio-tx",
+                "name": "San Antonio, TX"
+              }
+            ],
+            "points": [
+              {
+                "month": "2015-01",
+                "austin-tx": 1145,
+                "dallas-tx": 1003,
+                "san-antonio-tx": 994
+              },
+              {
+                "month": "2015-02",
+                "austin-tx": 1155,
+                "dallas-tx": 1005,
+                "san-antonio-tx": 997
+              },
+              {
+                "month": "2015-03",
+                "austin-tx": 1166,
+                "dallas-tx": 1015,
+                "san-antonio-tx": 1005
+              },
+              {
+                "month": "2015-04",
+                "austin-tx": 1172,
+                "dallas-tx": 1026,
+                "san-antonio-tx": 1015
+              },
+              {
+                "month": "2015-05",
+                "austin-tx": 1182,
+                "dallas-tx": 1040,
+                "san-antonio-tx": 1024
+              },
+              {
+                "month": "2015-06",
+                "austin-tx": 1191,
+                "dallas-tx": 1051,
+                "san-antonio-tx": 1032
+              },
+              {
+                "month": "2015-07",
+                "austin-tx": 1198,
+                "dallas-tx": 1062,
+                "san-antonio-tx": 1032
+              },
+              {
+                "month": "2015-08",
+                "austin-tx": 1202,
+                "dallas-tx": 1066,
+                "san-antonio-tx": 1030
+              },
+              {
+                "month": "2015-09",
+                "austin-tx": 1202,
+                "dallas-tx": 1069,
+                "san-antonio-tx": 1029
+              },
+              {
+                "month": "2015-10",
+                "austin-tx": 1197,
+                "dallas-tx": 1072,
+                "san-antonio-tx": 1033
+              },
+              {
+                "month": "2015-11",
+                "austin-tx": 1192,
+                "dallas-tx": 1079,
+                "san-antonio-tx": 1035
+              },
+              {
+                "month": "2015-12",
+                "austin-tx": 1197,
+                "dallas-tx": 1082,
+                "san-antonio-tx": 1035
+              },
+              {
+                "month": "2016-01",
+                "austin-tx": 1203,
+                "dallas-tx": 1084,
+                "san-antonio-tx": 1035
+              },
+              {
+                "month": "2016-02",
+                "austin-tx": 1206,
+                "dallas-tx": 1088,
+                "san-antonio-tx": 1040
+              },
+              {
+                "month": "2016-03",
+                "austin-tx": 1207,
+                "dallas-tx": 1092,
+                "san-antonio-tx": 1047
+              },
+              {
+                "month": "2016-04",
+                "austin-tx": 1217,
+                "dallas-tx": 1104,
+                "san-antonio-tx": 1055
+              },
+              {
+                "month": "2016-05",
+                "austin-tx": 1228,
+                "dallas-tx": 1110,
+                "san-antonio-tx": 1061
+              },
+              {
+                "month": "2016-06",
+                "austin-tx": 1236,
+                "dallas-tx": 1122,
+                "san-antonio-tx": 1067
+              },
+              {
+                "month": "2016-07",
+                "austin-tx": 1237,
+                "dallas-tx": 1125,
+                "san-antonio-tx": 1070
+              },
+              {
+                "month": "2016-08",
+                "austin-tx": 1235,
+                "dallas-tx": 1127,
+                "san-antonio-tx": 1073
+              },
+              {
+                "month": "2016-09",
+                "austin-tx": 1232,
+                "dallas-tx": 1128,
+                "san-antonio-tx": 1075
+              },
+              {
+                "month": "2016-10",
+                "austin-tx": 1224,
+                "dallas-tx": 1138,
+                "san-antonio-tx": 1073
+              },
+              {
+                "month": "2016-11",
+                "austin-tx": 1221,
+                "dallas-tx": 1143,
+                "san-antonio-tx": 1074
+              },
+              {
+                "month": "2016-12",
+                "austin-tx": 1222,
+                "dallas-tx": 1148,
+                "san-antonio-tx": 1074
+              },
+              {
+                "month": "2017-01",
+                "austin-tx": 1229,
+                "dallas-tx": 1150,
+                "san-antonio-tx": 1080
+              },
+              {
+                "month": "2017-02",
+                "austin-tx": 1239,
+                "dallas-tx": 1153,
+                "san-antonio-tx": 1085
+              },
+              {
+                "month": "2017-03",
+                "austin-tx": 1253,
+                "dallas-tx": 1166,
+                "san-antonio-tx": 1093
+              },
+              {
+                "month": "2017-04",
+                "austin-tx": 1264,
+                "dallas-tx": 1174,
+                "san-antonio-tx": 1099
+              },
+              {
+                "month": "2017-05",
+                "austin-tx": 1268,
+                "dallas-tx": 1189,
+                "san-antonio-tx": 1103
+              },
+              {
+                "month": "2017-06",
+                "austin-tx": 1272,
+                "dallas-tx": 1192,
+                "san-antonio-tx": 1111
+              },
+              {
+                "month": "2017-07",
+                "austin-tx": 1271,
+                "dallas-tx": 1196,
+                "san-antonio-tx": 1114
+              },
+              {
+                "month": "2017-08",
+                "austin-tx": 1269,
+                "dallas-tx": 1194,
+                "san-antonio-tx": 1113
+              },
+              {
+                "month": "2017-09",
+                "austin-tx": 1262,
+                "dallas-tx": 1194,
+                "san-antonio-tx": 1111
+              },
+              {
+                "month": "2017-10",
+                "austin-tx": 1258,
+                "dallas-tx": 1190,
+                "san-antonio-tx": 1107
+              },
+              {
+                "month": "2017-11",
+                "austin-tx": 1257,
+                "dallas-tx": 1200,
+                "san-antonio-tx": 1105
+              },
+              {
+                "month": "2017-12",
+                "austin-tx": 1256,
+                "dallas-tx": 1201,
+                "san-antonio-tx": 1102
+              },
+              {
+                "month": "2018-01",
+                "austin-tx": 1256,
+                "dallas-tx": 1206,
+                "san-antonio-tx": 1104
+              },
+              {
+                "month": "2018-02",
+                "austin-tx": 1263,
+                "dallas-tx": 1213,
+                "san-antonio-tx": 1110
+              },
+              {
+                "month": "2018-03",
+                "austin-tx": 1269,
+                "dallas-tx": 1216,
+                "san-antonio-tx": 1117
+              },
+              {
+                "month": "2018-04",
+                "austin-tx": 1280,
+                "dallas-tx": 1219,
+                "san-antonio-tx": 1122
+              },
+              {
+                "month": "2018-05",
+                "austin-tx": 1286,
+                "dallas-tx": 1219,
+                "san-antonio-tx": 1126
+              },
+              {
+                "month": "2018-06",
+                "austin-tx": 1297,
+                "dallas-tx": 1235,
+                "san-antonio-tx": 1131
+              },
+              {
+                "month": "2018-07",
+                "austin-tx": 1306,
+                "dallas-tx": 1241,
+                "san-antonio-tx": 1137
+              },
+              {
+                "month": "2018-08",
+                "austin-tx": 1311,
+                "dallas-tx": 1242,
+                "san-antonio-tx": 1143
+              },
+              {
+                "month": "2018-09",
+                "austin-tx": 1309,
+                "dallas-tx": 1232,
+                "san-antonio-tx": 1143
+              },
+              {
+                "month": "2018-10",
+                "austin-tx": 1310,
+                "dallas-tx": 1233,
+                "san-antonio-tx": 1142
+              },
+              {
+                "month": "2018-11",
+                "austin-tx": 1316,
+                "dallas-tx": 1232,
+                "san-antonio-tx": 1141
+              },
+              {
+                "month": "2018-12",
+                "austin-tx": 1319,
+                "dallas-tx": 1236,
+                "san-antonio-tx": 1139
+              },
+              {
+                "month": "2019-01",
+                "austin-tx": 1321,
+                "dallas-tx": 1243,
+                "san-antonio-tx": 1140
+              },
+              {
+                "month": "2019-02",
+                "austin-tx": 1329,
+                "dallas-tx": 1248,
+                "san-antonio-tx": 1142
+              },
+              {
+                "month": "2019-03",
+                "austin-tx": 1342,
+                "dallas-tx": 1258,
+                "san-antonio-tx": 1149
+              },
+              {
+                "month": "2019-04",
+                "austin-tx": 1352,
+                "dallas-tx": 1263,
+                "san-antonio-tx": 1156
+              },
+              {
+                "month": "2019-05",
+                "austin-tx": 1355,
+                "dallas-tx": 1271,
+                "san-antonio-tx": 1162
+              },
+              {
+                "month": "2019-06",
+                "austin-tx": 1360,
+                "dallas-tx": 1284,
+                "san-antonio-tx": 1168
+              },
+              {
+                "month": "2019-07",
+                "austin-tx": 1368,
+                "dallas-tx": 1287,
+                "san-antonio-tx": 1173
+              },
+              {
+                "month": "2019-08",
+                "austin-tx": 1377,
+                "dallas-tx": 1291,
+                "san-antonio-tx": 1181
+              },
+              {
+                "month": "2019-09",
+                "austin-tx": 1380,
+                "dallas-tx": 1287,
+                "san-antonio-tx": 1182
+              },
+              {
+                "month": "2019-10",
+                "austin-tx": 1380,
+                "dallas-tx": 1286,
+                "san-antonio-tx": 1181
+              },
+              {
+                "month": "2019-11",
+                "austin-tx": 1376,
+                "dallas-tx": 1280,
+                "san-antonio-tx": 1173
+              },
+              {
+                "month": "2019-12",
+                "austin-tx": 1376,
+                "dallas-tx": 1272,
+                "san-antonio-tx": 1171
+              },
+              {
+                "month": "2020-01",
+                "austin-tx": 1379,
+                "dallas-tx": 1275,
+                "san-antonio-tx": 1172
+              },
+              {
+                "month": "2020-02",
+                "austin-tx": 1383,
+                "dallas-tx": 1282,
+                "san-antonio-tx": 1179
+              },
+              {
+                "month": "2020-03",
+                "austin-tx": 1392,
+                "dallas-tx": 1289,
+                "san-antonio-tx": 1184
+              },
+              {
+                "month": "2020-04",
+                "austin-tx": 1387,
+                "dallas-tx": 1287,
+                "san-antonio-tx": 1186
+              },
+              {
+                "month": "2020-05",
+                "austin-tx": 1378,
+                "dallas-tx": 1283,
+                "san-antonio-tx": 1182
+              },
+              {
+                "month": "2020-06",
+                "austin-tx": 1367,
+                "dallas-tx": 1281,
+                "san-antonio-tx": 1183
+              },
+              {
+                "month": "2020-07",
+                "austin-tx": 1369,
+                "dallas-tx": 1282,
+                "san-antonio-tx": 1189
+              },
+              {
+                "month": "2020-08",
+                "austin-tx": 1369,
+                "dallas-tx": 1285,
+                "san-antonio-tx": 1195
+              },
+              {
+                "month": "2020-09",
+                "austin-tx": 1360,
+                "dallas-tx": 1287,
+                "san-antonio-tx": 1198
+              },
+              {
+                "month": "2020-10",
+                "austin-tx": 1350,
+                "dallas-tx": 1287,
+                "san-antonio-tx": 1196
+              },
+              {
+                "month": "2020-11",
+                "austin-tx": 1346,
+                "dallas-tx": 1283,
+                "san-antonio-tx": 1196
+              },
+              {
+                "month": "2020-12",
+                "austin-tx": 1348,
+                "dallas-tx": 1283,
+                "san-antonio-tx": 1198
+              },
+              {
+                "month": "2021-01",
+                "austin-tx": 1360,
+                "dallas-tx": 1288,
+                "san-antonio-tx": 1202
+              },
+              {
+                "month": "2021-02",
+                "austin-tx": 1376,
+                "dallas-tx": 1299,
+                "san-antonio-tx": 1209
+              },
+              {
+                "month": "2021-03",
+                "austin-tx": 1399,
+                "dallas-tx": 1308,
+                "san-antonio-tx": 1218
+              },
+              {
+                "month": "2021-04",
+                "austin-tx": 1428,
+                "dallas-tx": 1324,
+                "san-antonio-tx": 1232
+              },
+              {
+                "month": "2021-05",
+                "austin-tx": 1466,
+                "dallas-tx": 1346,
+                "san-antonio-tx": 1248
+              },
+              {
+                "month": "2021-06",
+                "austin-tx": 1514,
+                "dallas-tx": 1379,
+                "san-antonio-tx": 1270
+              },
+              {
+                "month": "2021-07",
+                "austin-tx": 1564,
+                "dallas-tx": 1411,
+                "san-antonio-tx": 1294
+              },
+              {
+                "month": "2021-08",
+                "austin-tx": 1609,
+                "dallas-tx": 1438,
+                "san-antonio-tx": 1320
+              },
+              {
+                "month": "2021-09",
+                "austin-tx": 1640,
+                "dallas-tx": 1457,
+                "san-antonio-tx": 1339
+              },
+              {
+                "month": "2021-10",
+                "austin-tx": 1651,
+                "dallas-tx": 1465,
+                "san-antonio-tx": 1349
+              },
+              {
+                "month": "2021-11",
+                "austin-tx": 1650,
+                "dallas-tx": 1471,
+                "san-antonio-tx": 1354
+              },
+              {
+                "month": "2021-12",
+                "austin-tx": 1653,
+                "dallas-tx": 1479,
+                "san-antonio-tx": 1359
+              },
+              {
+                "month": "2022-01",
+                "austin-tx": 1655,
+                "dallas-tx": 1493,
+                "san-antonio-tx": 1364
+              },
+              {
+                "month": "2022-02",
+                "austin-tx": 1672,
+                "dallas-tx": 1511,
+                "san-antonio-tx": 1373
+              },
+              {
+                "month": "2022-03",
+                "austin-tx": 1684,
+                "dallas-tx": 1521,
+                "san-antonio-tx": 1386
+              },
+              {
+                "month": "2022-04",
+                "austin-tx": 1710,
+                "dallas-tx": 1541,
+                "san-antonio-tx": 1399
+              },
+              {
+                "month": "2022-05",
+                "austin-tx": 1731,
+                "dallas-tx": 1561,
+                "san-antonio-tx": 1412
+              },
+              {
+                "month": "2022-06",
+                "austin-tx": 1760,
+                "dallas-tx": 1596,
+                "san-antonio-tx": 1420
+              },
+              {
+                "month": "2022-07",
+                "austin-tx": 1784,
+                "dallas-tx": 1615,
+                "san-antonio-tx": 1434
+              },
+              {
+                "month": "2022-08",
+                "austin-tx": 1786,
+                "dallas-tx": 1622,
+                "san-antonio-tx": 1437
+              },
+              {
+                "month": "2022-09",
+                "austin-tx": 1772,
+                "dallas-tx": 1614,
+                "san-antonio-tx": 1434
+              },
+              {
+                "month": "2022-10",
+                "austin-tx": 1745,
+                "dallas-tx": 1597,
+                "san-antonio-tx": 1421
+              },
+              {
+                "month": "2022-11",
+                "austin-tx": 1723,
+                "dallas-tx": 1588,
+                "san-antonio-tx": 1413
+              },
+              {
+                "month": "2022-12",
+                "austin-tx": 1708,
+                "dallas-tx": 1576,
+                "san-antonio-tx": 1408
+              },
+              {
+                "month": "2023-01",
+                "austin-tx": 1703,
+                "dallas-tx": 1573,
+                "san-antonio-tx": 1414
+              },
+              {
+                "month": "2023-02",
+                "austin-tx": 1707,
+                "dallas-tx": 1572,
+                "san-antonio-tx": 1418
+              },
+              {
+                "month": "2023-03",
+                "austin-tx": 1719,
+                "dallas-tx": 1579,
+                "san-antonio-tx": 1429
+              },
+              {
+                "month": "2023-04",
+                "austin-tx": 1722,
+                "dallas-tx": 1585,
+                "san-antonio-tx": 1431
+              },
+              {
+                "month": "2023-05",
+                "austin-tx": 1725,
+                "dallas-tx": 1592,
+                "san-antonio-tx": 1435
+              },
+              {
+                "month": "2023-06",
+                "austin-tx": 1721,
+                "dallas-tx": 1596,
+                "san-antonio-tx": 1431
+              },
+              {
+                "month": "2023-07",
+                "austin-tx": 1721,
+                "dallas-tx": 1602,
+                "san-antonio-tx": 1429
+              },
+              {
+                "month": "2023-08",
+                "austin-tx": 1709,
+                "dallas-tx": 1602,
+                "san-antonio-tx": 1426
+              },
+              {
+                "month": "2023-09",
+                "austin-tx": 1689,
+                "dallas-tx": 1599,
+                "san-antonio-tx": 1421
+              },
+              {
+                "month": "2023-10",
+                "austin-tx": 1673,
+                "dallas-tx": 1591,
+                "san-antonio-tx": 1413
+              },
+              {
+                "month": "2023-11",
+                "austin-tx": 1660,
+                "dallas-tx": 1580,
+                "san-antonio-tx": 1406
+              },
+              {
+                "month": "2023-12",
+                "austin-tx": 1654,
+                "dallas-tx": 1568,
+                "san-antonio-tx": 1400
+              },
+              {
+                "month": "2024-01",
+                "austin-tx": 1643,
+                "dallas-tx": 1562,
+                "san-antonio-tx": 1400
+              },
+              {
+                "month": "2024-02",
+                "austin-tx": 1639,
+                "dallas-tx": 1562,
+                "san-antonio-tx": 1401
+              },
+              {
+                "month": "2024-03",
+                "austin-tx": 1635,
+                "dallas-tx": 1560,
+                "san-antonio-tx": 1405
+              },
+              {
+                "month": "2024-04",
+                "austin-tx": 1638,
+                "dallas-tx": 1562,
+                "san-antonio-tx": 1410
+              },
+              {
+                "month": "2024-05",
+                "austin-tx": 1644,
+                "dallas-tx": 1566,
+                "san-antonio-tx": 1414
+              },
+              {
+                "month": "2024-06",
+                "austin-tx": 1645,
+                "dallas-tx": 1577,
+                "san-antonio-tx": 1417
+              },
+              {
+                "month": "2024-07",
+                "austin-tx": 1642,
+                "dallas-tx": 1584,
+                "san-antonio-tx": 1417
+              },
+              {
+                "month": "2024-08",
+                "austin-tx": 1630,
+                "dallas-tx": 1585,
+                "san-antonio-tx": 1417
+              },
+              {
+                "month": "2024-09",
+                "austin-tx": 1617,
+                "dallas-tx": 1579,
+                "san-antonio-tx": 1410
+              },
+              {
+                "month": "2024-10",
+                "austin-tx": 1601,
+                "dallas-tx": 1572,
+                "san-antonio-tx": 1398
+              },
+              {
+                "month": "2024-11",
+                "austin-tx": 1586,
+                "dallas-tx": 1564,
+                "san-antonio-tx": 1389
+              },
+              {
+                "month": "2024-12",
+                "austin-tx": 1577,
+                "dallas-tx": 1557,
+                "san-antonio-tx": 1384
+              },
+              {
+                "month": "2025-01",
+                "austin-tx": 1574,
+                "dallas-tx": 1553,
+                "san-antonio-tx": 1385
+              },
+              {
+                "month": "2025-02",
+                "austin-tx": 1578,
+                "dallas-tx": 1557,
+                "san-antonio-tx": 1390
+              },
+              {
+                "month": "2025-03",
+                "austin-tx": 1582,
+                "dallas-tx": 1566,
+                "san-antonio-tx": 1397
+              },
+              {
+                "month": "2025-04",
+                "austin-tx": 1586,
+                "dallas-tx": 1576,
+                "san-antonio-tx": 1399
+              },
+              {
+                "month": "2025-05",
+                "austin-tx": 1590,
+                "dallas-tx": 1579,
+                "san-antonio-tx": 1401
+              },
+              {
+                "month": "2025-06",
+                "austin-tx": 1589,
+                "dallas-tx": 1580,
+                "san-antonio-tx": 1401
+              },
+              {
+                "month": "2025-07",
+                "austin-tx": 1580,
+                "dallas-tx": 1576,
+                "san-antonio-tx": 1404
+              },
+              {
+                "month": "2025-08",
+                "austin-tx": 1569,
+                "dallas-tx": 1570,
+                "san-antonio-tx": 1400
+              },
+              {
+                "month": "2025-09",
+                "austin-tx": 1556,
+                "dallas-tx": 1565,
+                "san-antonio-tx": 1391
+              },
+              {
+                "month": "2025-10",
+                "austin-tx": 1546,
+                "dallas-tx": 1560,
+                "san-antonio-tx": 1380
+              },
+              {
+                "month": "2025-11",
+                "austin-tx": 1532,
+                "dallas-tx": 1559,
+                "san-antonio-tx": 1371
+              },
+              {
+                "month": "2025-12",
+                "austin-tx": 1526,
+                "dallas-tx": 1556,
+                "san-antonio-tx": 1365
+              },
+              {
+                "month": "2026-01",
+                "austin-tx": 1525,
+                "dallas-tx": 1554,
+                "san-antonio-tx": 1363
+              },
+              {
+                "month": "2026-02",
+                "austin-tx": 1533,
+                "dallas-tx": 1557,
+                "san-antonio-tx": 1365
+              },
+              {
+                "month": "2026-03",
+                "austin-tx": 1538,
+                "dallas-tx": 1564,
+                "san-antonio-tx": 1371
+              },
+              {
+                "month": "2026-04",
+                "austin-tx": 1544,
+                "dallas-tx": 1577,
+                "san-antonio-tx": 1373
+              },
+              {
+                "month": "2026-05",
+                "austin-tx": 1549,
+                "dallas-tx": 1583,
+                "san-antonio-tx": 1375
+              },
+              {
+                "month": "2026-06",
+                "austin-tx": 1557,
+                "dallas-tx": 1583,
+                "san-antonio-tx": 1374
+              },
+              {
+                "month": "2026-07",
+                "austin-tx": 1561,
+                "dallas-tx": 1579,
+                "san-antonio-tx": 1377
+              },
+              {
+                "month": "2026-08",
+                "austin-tx": 1563,
+                "dallas-tx": 1580,
+                "san-antonio-tx": 1380
+              },
+              {
+                "month": "2026-09",
+                "austin-tx": 1563,
+                "dallas-tx": 1581,
+                "san-antonio-tx": 1380
+              },
+              {
+                "month": "2026-10",
+                "austin-tx": 1558,
+                "dallas-tx": 1581,
+                "san-antonio-tx": 1377
+              }
+            ]
+          }
         },
         {
           "kind": "text",
-          "text": "**Short answer:** At today's rates, none of the three cities cash-flows for a typical rental bought with 20% down. San Antonio comes out least negative, Dallas next, and Austin furthest behind. Austin is the most expensive to buy and has the lowest gross yield. Dallas and San Antonio have higher yields but also higher vacancy.\n\n| Metric (typical home, 20% down, 7.21% rate) | [Austin, TX](/market/austin-tx) | [Dallas, TX](/market/dallas-tx) | [San Antonio, TX](/market/san-antonio-tx) |\n|---|---|---|---|\n| Typical home value | $488,880 | $302,485 | $243,796 |\n| Typical monthly rent | $1,558 | $1,581 | $1,377 |\n| Gross rent yield (rent \u00f7 price) | 3.82% | 6.27% | 6.78% |\n| Rental vacancy (Census) | 4.47% | 10.11% | 8.81% |\n| Property tax rate | 1.45% | 1.45% | 1.44% |\n| Monthly cash flow | -$2,088 | -$841 | -$574 |\n| Cap rate | 1.4% | 3.2% | 3.7% |\n| Cash-on-cash return | -25.6% | -16.7% | -14.1% |\n| Cash needed (down payment) | $97,776 | $60,497 | $48,759 |\n| Rent-to-income (median) | 28.1% | 31.6% | 31.3% |\n| Home value, YoY | -2.9% | -1.2% | -2.2% |\n| Rent, YoY | +0.8% | +1.4% | -0.3% |\n\nSources: prices and rents from Zillow (Oct 2026); vacancy from Census ACS 2020-2024; property tax and rent-to-income from Census ACS 2025; mortgage rate from Freddie Mac PMMS (week of Dec 3, 2026).\n\n**Assumptions driving these results:**\n- 20% down, 30-year fixed at 7.21%.\n- Insurance at 0.5% of price per year, and maintenance at 8% of rent, both PropSight defaults.\n- Each city's own property tax and Census vacancy.\n- The typical home is rented at the typical rent. A specific house may rent for more or less, and the typical rent covers all rental types.\n\n**Takeaways:**\n- Austin's low gross yield is the main problem. Its price is about twice San Antonio's, while its rent is only about 13% higher.\n- Dallas and San Antonio have higher vacancy, so their yields are partly offset by longer lease-up periods. Dallas's 10.1% vacancy is the highest of the three.\n- Austin's rents are flat-to-slightly-up, and its home values are falling. San Antonio's rents are slipping.\n- Rent-to-income is highest in Dallas, which may limit how far rents can rise.\n- I did not check the market pages for data warnings or forecasts. I can pull those next if you want them.\n\n**Lookups used:** city searches for Austin, Dallas, and San Antonio (Zillow prices, rents, and Census figures); find_deals for Texas (mortgage rate of 7.21%, Freddie Mac, week of Dec 3, 2026; the three cities were not in its top-10 list, so their figures come from the scenario runs below); three investment scenarios, one per city, using each city's price, rent, vacancy, and property tax."
+          "text": "The chart is above. All three cities' typical rents rose from 2015 to 2026, peaked in August 2022, and have eased since.\n\n- **Dallas, TX** ([Dallas, TX](/market/dallas-tx)): $1,003 to $1,581, up 57.6%, the largest gain. It is about 2.5% below its 2022 peak of $1,622.\n- **Austin, TX** ([Austin, TX](/market/austin-tx)): $1,145 to $1,558, up 36.1%. It is about 13% below its 2022 peak of $1,786, the highest of the three.\n- **San Antonio, TX** ([San Antonio, TX](/market/san-antonio-tx)): $994 to $1,377, up 38.5%. It is about 4% below its 2022 peak of $1,437.\n\nOver the past year, Dallas rose 1.38% and Austin rose 0.82%, while San Antonio slipped 0.28%.\n\nRent figures are Zillow Observed Rent Index monthly data through October 2026. Peak and percentage-below-peak figures are my calculations from those values."
         }
       ],
-      "costUsd": 0.003151
+      "costUsd": 0.00168,
+      "recordedAt": "2026-12-08"
     },
     {
+      "recordedAt": "2026-12-04",
       "question": "What's the 3-month forecast for Phoenix, and how accurate has it been?",
       "parts": [
         {
@@ -220,6 +1052,7 @@
       "costUsd": 0.001341
     },
     {
+      "recordedAt": "2026-12-04",
       "question": "Where in Florida are renters most cost-burdened?",
       "parts": [
         {

@@ -151,6 +151,7 @@ export const MarketHistoryChart = ({ marketId }: { marketId: string }) => {
               <Tooltip
                 contentStyle={CHART.tooltip}
                 labelStyle={CHART.tooltipLabel}
+                itemStyle={CHART.tooltipItem}
                 labelFormatter={(month) => fmtMonth(String(month))}
                 formatter={(value, name) => (value == null ? ['Not available', name] : [fmtUSD(Number(value)), name])}
               />
@@ -292,6 +293,7 @@ export const MortgageRateHistoryChart = ({ embedded = false }: { embedded?: bool
               <Tooltip
                 contentStyle={CHART.tooltip}
                 labelStyle={CHART.tooltipLabel}
+                itemStyle={CHART.tooltipItem}
                 labelFormatter={(month) => fmtMonth(String(month))}
                 formatter={(value) => [fmtPct(Number(value), 2), '30-year rate']}
               />

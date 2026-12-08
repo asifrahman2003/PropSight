@@ -27,7 +27,7 @@ from typing import Any
 
 import anthropic
 
-from analyst_tools import LABELS, TOOLS, run_tool
+from analyst_tools import LABELS, TOOLS, run_tool_with_chart
 
 log = logging.getLogger(__name__)
 
@@ -71,9 +71,13 @@ example [Phoenix, AZ](/market/phoenix-az).
 assumptions that drive the result: down payment, mortgage rate, and that typical rent \
 covers all rentals, so a house may rent for more.
 - When you give a forecast, include how accurate the method has been for that market.
+- When the user asks for a chart, or how something changed over the years, call \
+chart_history. The chart is shown with your answer, so describe the trend in a sentence \
+or two from its summary (start, latest, change, high, low) instead of listing values.
 - Mention any dataWarnings for a market you discuss.
 - Lead with the answer, then up to six short bullets or a small Markdown table. Keep it \
-brief; the user can ask follow-ups. Write in plain sentences, without em dashes.
+brief; the user can ask follow-ups. Write in plain sentences, without em dashes. \
+Don't list your lookups or add HTML; the page already shows every lookup.
 - This is information, not financial advice. Present trade-offs; don't tell the user \
 to buy or sell.
 - Stay on U.S. housing markets and PropSight's data; politely decline other topics.
@@ -129,7 +133,8 @@ def run_analyst(
 
     Events: {"type": "text", "text"} answer text as it streams;
     {"type": "tool", "id", "name", "label", "input"} a tool starts;
-    {"type": "tool_done", "id", "ok"} it finished; {"type": "error", "message"};
+    {"type": "tool_done", "id", "ok"} it finished; {"type": "chart", "id",
+    "chart"} a chart to show with the answer; {"type": "error", "message"};
     and last, {"type": "done", "stopReason", "usage", "costUsd"}. If the
     caller stops early (the browser disconnects), no "done" event is sent.
     """
@@ -247,13 +252,17 @@ def _answer(
                     "label": LABELS.get(block.name, block.name),
                     "input": block.input if isinstance(block.input, dict) else {},
                 }
-                content, is_error = run_tool(block.name, block.input)
+                content, is_error, chart = run_tool_with_chart(block.name, block.input)
                 yield {
                     "type": "tool_done",
                     "id": block.id,
                     "ok": not is_error,
                     "result": content[:TOOL_RESULT_ECHO_CHARS],
                 }
+                if chart is not None:
+                    # Straight to the browser; the model only saw the summary.
+                    yield {"type": "chart", "id": block.id, "chart": chart}
+
                 result = {"type": "tool_result", "tool_use_id": block.id, "content": content}
 
                 if is_error:

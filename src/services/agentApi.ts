@@ -23,11 +23,27 @@ export type ChatLookup = { name: string; input: Record<string, unknown>; result?
 /** A turn sent back to the server; assistant turns list the lookups they made. */
 export type ChatTurn = { role: 'user' | 'assistant'; content: string; lookups?: ChatLookup[] }
 
+/**
+ * A chart the analyst drew (backend chart_history tool). The values come
+ * straight from the database; the model only chose the measure, places and years.
+ */
+export type AnalystChart = {
+  title: string
+  metric: 'homeValue' | 'rent' | 'rentToPrice' | 'mortgageRate'
+  unit: 'usd' | 'percent'
+  source: string
+  /** One line per market (key = market id), or one for the mortgage rate. */
+  series: { key: string; name: string }[]
+  /** One row per month ("2024-06"), with each line's value or null. */
+  points: Array<{ month: string } & Record<string, number | string | null>>
+}
+
 /** Events streamed by POST /agent/chat (see backend/analyst.py). */
 export type AgentEvent =
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; label: string; input: Record<string, unknown> }
   | { type: 'tool_done'; id: string; ok: boolean; result?: string }
+  | { type: 'chart'; id: string; chart: AnalystChart }
   | { type: 'error'; message: string }
   | {
       type: 'done'

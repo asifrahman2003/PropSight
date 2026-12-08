@@ -70,6 +70,7 @@ export const YearlyPressureChart = ({ data }: { data: YearlyStat[] }) => {
             <Tooltip
               contentStyle={CHART.tooltip}
               labelStyle={CHART.tooltipLabel}
+              itemStyle={CHART.tooltipItem}
               formatter={(value, name) => (value == null ? ['Not published', name] : [fmtPct(Number(value)), name])}
             />
             <Line
