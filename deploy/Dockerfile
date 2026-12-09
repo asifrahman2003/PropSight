@@ -15,7 +15,7 @@
 ARG FLOODGATE_SRC=release
 
 FROM golang:1.27-alpine AS floodgate-release
-ARG FLOODGATE_VERSION=v0.1.0
+ARG FLOODGATE_VERSION=v0.1.1
 RUN CGO_ENABLED=0 GOBIN=/out go install -trimpath \
       -ldflags "-s -w -X main.version=${FLOODGATE_VERSION}" \
       github.com/asifrahman2003/floodGate/cmd/floodgate@${FLOODGATE_VERSION}
