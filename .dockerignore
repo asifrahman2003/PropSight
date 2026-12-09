@@ -1,0 +1,15 @@
+# File: .dockerignore
+# Author: Asifur Rahman
+# Purpose: Sends only what the API image needs to the Docker build.
+
+# Everything is left out except the backend and deploy files...
+*
+!backend
+!deploy
+# ...and within those, nothing that is local or generated.
+backend/.venv
+backend/tests
+**/__pycache__
+**/*.pyc
+backend/*.db
+backend/.env*

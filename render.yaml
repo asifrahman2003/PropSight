@@ -1,23 +1,39 @@
 # File: render.yaml
 # Author: Asifur Rahman
-# Purpose: Render Blueprint for the production API: build and start commands and environment settings.
+# Purpose: Render Blueprint for the production API: Docker image, deploy settings and environment settings.
 
 # Render Blueprint: the Flask API on the free plan. The React frontend is on
 # Vercel (vercel.json); data lives in Neon Postgres. See "Deploy" in README.md.
+#
+# The API runs in one container with the floodGate rate limiter in front of
+# it: floodGate takes the public port and forwards to gunicorn on localhost
+# (deploy/Dockerfile, deploy/start.sh, deploy/floodgate.yaml).
+#
+# To go back to running gunicorn directly, revert the commit that added
+# floodGate, or replace the Docker settings below with these:
+#   runtime: python
+#   rootDir: backend
+#   buildCommand: pip install -r requirements.txt
+#   startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 4 --timeout 60
+#   envVars: PYTHON_VERSION = 3.14.10
 services:
   - type: web
     name: propsight-api
-    runtime: python
+    runtime: docker
     plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    # One worker with threads: the free plan has 512 MB of RAM, and a single
-    # process avoids workers racing to create tables on first start.
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 4 --timeout 60
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    # Deploy only when the API changes, as rootDir: backend did before.
+    buildFilter:
+      paths:
+        - backend/**
+        - deploy/**
+        - .dockerignore
+    # gunicorn keeps one worker with threads: the free plan has 512 MB of
+    # RAM, and a single process avoids workers racing to create tables on
+    # first start. See deploy/start.sh.
     healthCheckPath: /health
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.14.10
       - key: DATABASE_URL
         sync: false # Neon connection string; enter it in the Render dashboard
       - key: PROPSIGHT_ALLOWED_ORIGINS
@@ -32,3 +48,5 @@ services:
         value: "3" # questions per visitor without an account; "0" requires sign-in
       - key: PROPSIGHT_AGENT_GUEST_POOL_DAILY_LIMIT
         value: "30" # all guests combined, leaving room under the global limit for accounts
+      - key: FLOODGATE_METRICS_TOKEN
+        sync: false # optional; set a long random value to read floodGate's /metrics with "Authorization: Bearer <token>"
